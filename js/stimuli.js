@@ -63,7 +63,7 @@ export const REGIONAL_PACKS = {
   },
   south_asia: {
     id: 'south_asia',
-    name: 'South Asia & Himalaya Pack (20 items)',
+    name: 'South Asia & Himalaya Pack (24 items)',
     description: 'Culturally salient daily objects for India, Nepal, Pakistan, Bangladesh & Sri Lanka.'
   },
   ssa: {
