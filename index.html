@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b111b" />
+  <meta name="description" content="Offline-first multilingual DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for South Asia and low-resource neurosurgery." />
+  <title>OpenAwakeMap — Offline Multilingual DuLIP &amp; Cognitive Awake Craniotomy Mapping</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <img src="./assets/icon.svg" alt="" class="brand-icon" />
+      <div>
+        <div class="brand-title">OpenAwakeMap</div>
+        <div class="brand-sub">Offline Multilingual DuLIP, Cognitive Mapping &amp; Biopsy Logger</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" role="tablist" aria-label="Workflow sections">
+      <button class="nav-tab active" data-tab="setup" role="tab" aria-selected="true">1. Setup &amp; Baseline</button>
+      <button class="nav-tab" data-tab="mapping" role="tab" aria-selected="false">2. Live OR Mapping</button>
+      <button class="nav-tab" data-tab="cortex" role="tab" aria-selected="false">3. Cortical Map &amp; Vials</button>
+      <button class="nav-tab" data-tab="report" role="tab" aria-selected="false">4. Report &amp; Export</button>
+      <button class="nav-tab" data-tab="refs" role="tab" aria-selected="false">5. Protocols &amp; Refs</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <span id="offline-pill" class="status-pill" title="Runs 100% locally in browser with zero cloud uploads">● Local / Zero-PHI</span>
+      <button id="btn-install-pwa" class="btn btn-sm btn-outline hidden">Install PWA</button>
+      <button id="btn-dual-screen" class="btn btn-sm btn-outline" title="Open clean full-screen patient stimulus display in a second window or external screen">Dual Screen ↗</button>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <!-- ==================== TAB 1: SETUP & PRE-OP BASELINE ==================== -->
+    <section id="tab-setup" class="tab-panel active no-print">
+      <div class="setup-grid">
+        <div class="card">
+          <div class="card-header">
+            <h2>Case &amp; Stimulation Configuration</h2>
+            <span class="tag-pill warn">Zero-PHI: Do Not Enter Patient Name</span>
+          </div>
+
+          <div class="form-grid">
+            <label class="field">
+              <span>De-Identified Case ID</span>
+              <input type="text" id="input-case-id" placeholder="e.g., OR-2026-014" autocomplete="off" />
+            </label>
+
+            <label class="field">
+              <span>Operative Hemisphere</span>
+              <select id="select-hemisphere">
+                <option value="left">Left Hemisphere (Dominant / Typical)</option>
+                <option value="right">Right Hemisphere (Non-Dominant / Cognitive)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Tumor Anatomical Region</span>
+              <select id="select-region">
+                <option value="Frontal / IFG (Broca / SMA / FAT)">Frontal / IFG (Broca / SMA / FAT)</option>
+                <option value="Temporal / STG-MTG (Wernicke / IFOF)">Temporal / STG-MTG (Wernicke / IFOF)</option>
+                <option value="Peri-Rolandic (Motor / Sensory)">Peri-Rolandic (Motor / Sensory)</option>
+                <option value="Parietal / SMG-AG (Arcuate / SLF II-III)">Parietal / SMG-AG (Arcuate / SLF II-III)</option>
+                <option value="Insular / Paralimbic / Subcortical">Insular / Paralimbic / Subcortical</option>
+                <option value="Other / Multi-Lobar">Other / Multi-Lobar</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Surgical Adjunct (Frugal OR)</span>
+              <select id="select-adjunct">
+                <option value="White-light Microsurgery">White-light Microsurgery</option>
+                <option value="Sodium Fluorescein (Yellow 560)">Sodium Fluorescein (Low-Cost)</option>
+                <option value="Intraoperative Ultrasound (ioUS)">Intraoperative Ultrasound (ioUS)</option>
+                <option value="Fluorescein + ioUS">Fluorescein + ioUS</option>
+                <option value="Neuronavigation / 5-ALA">Neuronavigation / 5-ALA</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Primary Language (L1 — Mother Tongue)</span>
+              <select id="select-l1"></select>
+            </label>
+
+            <label class="field">
+              <span>Second Language (L2 — Bilingual Mapping)</span>
+              <select id="select-l2"></select>
+            </label>
+
+            <label class="field full-span">
+              <span>Cultural Stimulus Pack</span>
+              <select id="select-pack"></select>
+            </label>
+          </div>
+
+          <div id="dialect-review-banner" class="qc-warning hidden" style="margin-top:12px">
+            <strong>Pre-Op Dialect Verification Notice:</strong> Regional/Himalayan languages (e.g., Newari, Gurung, Sherpa, Limbu, Rai/Kiranti varieties, Pashto, Sindhi) have distinct valley/district dialects. Tap <strong>✎</strong> on any card to record the patient's exact local word with family pre-op, and export your verified dialect pack for community PRs.
+          </div>
+
+          <div class="setup-toggles">
+            <label class="toggle-row">
+              <input type="checkbox" id="chk-literacy-free" checked />
+              <span><strong>Literacy-Free Patient Stage</strong> (Hides all text on picture/action/emotion cards; displays only high-contrast vector illustrations)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="chk-auto-advance" checked />
+              <span><strong>Auto-Advance After Logging</strong> (Automatically advances to next baseline-validated item after each 1-tap log)</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="chk-show-examiner-cue" checked />
+              <span><strong>Show Examiner Answer Strip</strong> (Displays expected word, syntax prompt &amp; phonetic guide; disable if patient views same tablet)</span>
+            </label>
+          </div>
+
+          <div class="setup-footer-actions">
+            <button id="btn-start-mapping" class="btn btn-primary btn-lg">Launch Live OR Mapping →</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="btn-export-dialect" class="btn btn-outline btn-sm" title="Download custom local dialect edits as JSON for GitHub PR">⬇ Dialect Pack JSON</button>
+              <button id="btn-reset-case" class="btn btn-outline btn-sm btn-danger-text">Start New Case</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card baseline-card">
+          <div class="card-header">
+            <div>
+              <h2>Pre-Op Baseline Screening &amp; Dialect Verification</h2>
+              <p class="muted">Tap a card to exclude missed items from the OR deck. Tap <strong>✎</strong> to customize local dialect words with patient/family pre-operatively.</p>
+            </div>
+            <div class="baseline-counts">
+              <span id="baseline-summary" class="tag-pill ok">24 / 24 Active</span>
+              <button id="btn-include-all" class="btn btn-xs btn-outline">Reset All</button>
+            </div>
+          </div>
+          <div id="baseline-grid" class="baseline-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: LIVE OR MAPPING CONSOLE ==================== -->
+    <section id="tab-mapping" class="tab-panel no-print">
+      <div id="protocol-advisor-bar" class="protocol-advisor-bar"></div>
+
+      <div class="or-workspace">
+        <!-- LEFT: PATIENT STIMULUS DISPLAY -->
+        <div class="stimulus-column">
+          <div class="task-toolbar-stack">
+            <div class="task-group-row">
+              <span class="task-group-tag">DuLIP &amp; MOTOR</span>
+              <div class="task-pills" role="group" aria-label="Language and motor tasks">
+                <button class="pill-btn active" data-task="naming">Object Naming</button>
+                <button class="pill-btn" data-task="bilingual">Bilingual L1↔L2</button>
+                <button class="pill-btn" data-task="action">DuLIP Action/Syntax</button>
+                <button class="pill-btn" data-task="semantic">DuLIP Semantic (IFOF)</button>
+                <button class="pill-btn" data-task="phonology">DuLIP Phonology</button>
+                <button class="pill-btn" data-task="dual">Motor + Dual-Task</button>
+              </div>
+            </div>
+            <div class="task-group-row">
+              <span class="task-group-tag cog-tag">COGNITIVE</span>
+              <div class="task-pills" role="group" aria-label="Cognitive awake tasks">
+                <button class="pill-btn" data-task="bisection">Line Bisection (SLF II)</button>
+                <button class="pill-btn" data-task="emotion">Emotion / Mentalizing</button>
+                <button class="pill-btn" data-task="executive">Exec Flanker / Go-NoGo</button>
+                <button class="pill-btn" data-task="calculation">Memory &amp; Calculation</button>
+              </div>
+              <div class="stage-controls">
+                <button id="btn-stage-theme" class="btn btn-xs btn-outline" title="Switch patient card between ivory and dark mode">Contrast</button>
+                <button id="btn-prev-stim" class="btn btn-xs btn-outline" title="Previous stimulus (←)">←</button>
+                <button id="btn-next-stim" class="btn btn-xs btn-outline" title="Next stimulus (→)">→</button>
+                <button id="btn-shuffle-stim" class="btn btn-xs btn-outline" title="Shuffle active deck">Shuffle</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- High-Contrast Patient Stage -->
+          <div id="patient-stage" class="patient-stage stage-light lang-l1">
+            <div class="stage-top-bar">
+              <span id="stage-lang-badge" class="lang-badge badge-l1">L1</span>
+              <span id="stage-stim-counter" class="stage-counter">1 / 24</span>
+              <span id="stage-stim-indicator" class="stim-live-dot hidden">● STIM ON</span>
+            </div>
+
+            <div id="stage-content" class="stage-content"></div>
+
+            <div id="stage-text-caption" class="stage-caption hidden"></div>
+          </div>
+
+          <!-- Examiner Answer Strip -->
+          <div id="examiner-cue-bar" class="examiner-cue-bar">
+            <div class="cue-main">
+              <span id="cue-badge" class="cue-tag">EXAMINER EXPECTED ANSWER</span>
+              <strong id="cue-word" class="cue-word">—</strong>
+              <span id="cue-phonetic" class="cue-phonetic"></span>
+            </div>
+            <div id="cue-carrier" class="cue-carrier"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: 4-SECOND METRONOME & 1-TAP LOGGER -->
+        <div class="control-column">
+          <div id="metronome-card" class="control-card metronome-card">
+            <div class="metro-head">
+              <div>
+                <div class="section-label">60 Hz PENFIELD STIMULATION TIMER (MAX 4.0s)</div>
+                <div id="metro-status" class="metro-status">READY — Press Space or Tap Start</div>
+              </div>
+              <div class="metro-head-right">
+                <button id="btn-mute" class="btn btn-xs btn-outline" title="Toggle Web Audio metronome cues">🔊 Audio On</button>
+                <button id="btn-seizure" class="btn btn-xs btn-seizure" title="Log intraoperative afterdischarge or focal seizure">⚡ Seizure / AD</button>
+              </div>
+            </div>
+
+            <div class="metro-visual-row">
+              <div class="metro-timer-readout">
+                <span id="metro-seconds">0.0</span><span class="metro-unit">s / 4.0s</span>
+              </div>
+              <div class="metro-progress-track">
+                <div id="metro-progress-fill" class="metro-progress-fill"></div>
+                <div class="metro-tick" style="left:25%">1s</div>
+                <div class="metro-tick" style="left:50%">2s</div>
+                <div class="metro-tick" style="left:75%">3s</div>
+              </div>
+              <button id="btn-stim-toggle" class="btn btn-stim">▶ START 4s STIM</button>
+            </div>
+
+            <div id="seizure-banner" class="seizure-banner hidden">
+              <div>
+                <strong>⚡ AFTERDISCHARGE / SEIZURE ACTIVE</strong> — Irrigate cortex with iced Ringer's / saline; halt stimulation.
+              </div>
+              <div class="seizure-controls">
+                <span id="seizure-clock" class="seizure-clock">00:00</span>
+                <button id="btn-seizure-stop" class="btn btn-xs btn-light">Resolved &amp; Log</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card tag-card">
+            <div class="tag-row-top">
+              <div class="tag-selector-wrap">
+                <div class="section-label">STERILE CORTICAL TAG</div>
+                <div id="quick-tags" class="quick-tags"></div>
+              </div>
+              <div class="custom-tag-wrap">
+                <input type="text" id="input-custom-tag" class="input-compact" maxlength="6" placeholder="Tag" aria-label="Custom tag label" />
+                <button id="btn-set-tag" class="btn btn-xs btn-outline">Set</button>
+              </div>
+            </div>
+
+            <div class="params-row">
+              <div class="param-group">
+                <span class="section-label">DEPTH</span>
+                <div class="seg-control">
+                  <button class="seg-btn active" data-depth="cortical">Cortical</button>
+                  <button class="seg-btn" data-depth="subcortical">Subcortical</button>
+                </div>
+              </div>
+
+              <div class="param-group">
+                <span class="section-label">CURRENT (mA)</span>
+                <div class="stepper">
+                  <button id="btn-ma-down" class="step-btn" aria-label="Decrease current">−</button>
+                  <span id="display-ma" class="step-val">2.0 mA</span>
+                  <button id="btn-ma-up" class="step-btn" aria-label="Increase current">+</button>
+                </div>
+              </div>
+
+              <div id="active-tag-badge" class="tag-status-box">
+                <div class="section-label">TAG 1 STATUS</div>
+                <div id="active-tag-stat" class="tag-stat-val">0 / 0 trials</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-card outcome-card">
+            <div class="outcome-head">
+              <span class="section-label">1-TAP OUTCOME LOGGER (KEYS 1–9, 0)</span>
+              <input type="text" id="input-trial-note" class="input-note" placeholder="Optional note (e.g., +16% right dev, delayed 2s)..." />
+            </div>
+
+            <div class="outcome-grid">
+              <button class="outcome-btn out-normal" data-outcome="normal">
+                <span class="key-hint">1</span>
+                <span class="out-icon">✓</span>
+                <span class="out-label">Normal / Negative</span>
+              </button>
+              <button class="outcome-btn out-arrest" data-outcome="speech_arrest">
+                <span class="key-hint">2</span>
+                <span class="out-icon">🛑</span>
+                <span class="out-label">Speech Arrest</span>
+              </button>
+              <button class="outcome-btn out-anomia" data-outcome="anomia">
+                <span class="key-hint">3</span>
+                <span class="out-icon">❓</span>
+                <span class="out-label">Anomia</span>
+              </button>
+              <button class="outcome-btn out-semantic" data-outcome="semantic">
+                <span class="key-hint">4</span>
+                <span class="out-icon">🔀</span>
+                <span class="out-label">Semantic Paraphasia</span>
+              </button>
+              <button class="outcome-btn out-phonemic" data-outcome="phonemic">
+                <span class="key-hint">5</span>
+                <span class="out-icon">🗣️</span>
+                <span class="out-label">Phonemic / Repetition</span>
+              </button>
+              <button class="outcome-btn out-dysarthria" data-outcome="dysarthria">
+                <span class="key-hint">6</span>
+                <span class="out-icon">💬</span>
+                <span class="out-label">Dysarthria / Syntactic</span>
+              </button>
+              <button class="outcome-btn out-motor" data-outcome="motor">
+                <span class="key-hint">7</span>
+                <span class="out-icon">✋</span>
+                <span class="out-label">Motor / Sensory</span>
+              </button>
+              <button class="outcome-btn out-bilingual" data-outcome="bilingual">
+                <span class="key-hint">8</span>
+                <span class="out-icon">🌐</span>
+                <span class="out-label">L1/L2 Switch Error</span>
+              </button>
+              <button class="outcome-btn out-neglect" data-outcome="neglect">
+                <span class="key-hint">9</span>
+                <span class="out-icon">📐</span>
+                <span class="out-label">Visuospatial Neglect</span>
+              </button>
+              <button class="outcome-btn out-cognitive" data-outcome="cognitive">
+                <span class="key-hint">0</span>
+                <span class="out-icon">🧠</span>
+                <span class="out-label">Exec / Emotion / Calc</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-card recent-card">
+            <div class="recent-head">
+              <span class="section-label">RECENT STIMULATION LOG (<span id="trial-count">0</span>)</span>
+              <div class="recent-actions">
+                <button id="btn-goto-map-pin" class="btn btn-xs btn-outline">Pin Tag on Brain →</button>
+                <button id="btn-undo-trial" class="btn btn-xs btn-outline">↶ Undo Last</button>
+              </div>
+            </div>
+            <div id="recent-trials-list" class="recent-list">
+              <div class="empty-msg">No stimulation trials logged yet. Start 4s timer and tap an outcome.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: CORTICAL MAP & SPATIAL BIOPSY VIALS ==================== -->
+    <section id="tab-cortex" class="tab-panel no-print">
+      <div class="cortex-grid">
+        <div class="card map-card">
+          <div class="card-header">
+            <div>
+              <h2>Interactive Cortical &amp; Spatial Biopsy Map</h2>
+              <p id="map-instruction" class="muted">Tap anywhere on the brain diagram to place active Tag <strong>1</strong>.</p>
+            </div>
+            <div class="map-mode-bar">
+              <button class="pill-btn active" data-map-mode="tag">📍 Place Tag</button>
+              <button class="pill-btn" data-map-mode="biopsy">🧪 Place Biopsy Vial</button>
+              <button class="pill-btn" data-map-mode="delete">🗑️ Tap Pin to Remove</button>
+            </div>
+          </div>
+
+          <div id="cortical-map-container" class="cortical-map-container"></div>
+
+          <div class="tag-summary-strip">
+            <div class="section-label">TAG CONFIRMATION BOARD (≥2/3 POSITIVE = CONFIRMED ELOQUENT)</div>
+            <div id="tag-summary-chips" class="tag-summary-chips"></div>
+          </div>
+        </div>
+
+        <div class="card biopsy-card">
+          <div class="card-header">
+            <h2>Spatial Biopsy Vial Logger</h2>
+            <span class="tag-pill ok">Pathology / Genomics Link</span>
+          </div>
+
+          <form id="biopsy-form" class="biopsy-form">
+            <div class="form-row-2">
+              <label class="field">
+                <span>Vial / Tube ID</span>
+                <input type="text" id="bio-vial-id" value="BIO-01" required />
+              </label>
+              <label class="field">
+                <span>Nearest Eloquent Tag</span>
+                <input type="text" id="bio-nearest-tag" placeholder="e.g., Tag 2 (1 cm post)" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span>Spatial Tissue Zone</span>
+              <select id="bio-zone">
+                <option value="enhancing_core">Enhancing Tumor Core</option>
+                <option value="flair_margin">Infiltrative FLAIR Margin</option>
+                <option value="eloquent_boundary">Eloquent Functional Boundary</option>
+                <option value="subcortical">Subcortical White Matter / Tract</option>
+                <option value="necrotic">Necrotic / Cystic Center</option>
+              </select>
+            </label>
+
+            <div class="form-row-2">
+              <label class="field">
+                <span>Fluorescein / ioUS Status</span>
+                <select id="bio-adjunct">
+                  <option value="Fluorescein Positive (+)">Fluorescein Positive (+)</option>
+                  <option value="Fluorescein Negative (-)">Fluorescein Negative (-)</option>
+                  <option value="ioUS Hyperechoic">ioUS Hyperechoic</option>
+                  <option value="ioUS Isoechoic Margin">ioUS Isoechoic Margin</option>
+                  <option value="White-light Gross Tumor">White-light Gross Tumor</option>
+                  <option value="Not Applicable">Not Applicable</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>Fixation / Preservation</span>
+                <select id="bio-fixative">
+                  <option value="nbf_10">10% Neutral Buffered Formalin</option>
+                  <option value="snap_frozen">Snap-Frozen / RNAlater (Nanopore/DNA)</option>
+                  <option value="saline_fresh">Fresh Saline (Squash / Frozen)</option>
+                  <option value="unbuffered_formalin">Unbuffered Formalin (⚠ DNA QC Flag)</option>
+                </select>
+              </label>
+            </div>
+
+            <div id="fixative-qc-warning" class="qc-warning hidden">
+              ⚠ <strong>Molecular Pathology Note:</strong> Unbuffered formalin causes severe DNA fragmentation and compromises downstream PCR/Nanopore methylation. Flagging in manifest for pathology QC.
+            </div>
+
+            <label class="field">
+              <span>Neuropathology / IHC / Genomics Priority Note</span>
+              <input type="text" id="bio-notes" placeholder="e.g., High cellularity core; prioritize IDH1 R132H, ATRX, p53 IHC" />
+            </label>
+
+            <div class="biopsy-actions">
+              <button type="submit" class="btn btn-primary">Add Biopsy Vial</button>
+              <span id="bio-coord-status" class="muted-sm">Tip: Switch map to "Place Biopsy Vial" to pin coordinates</span>
+            </div>
+          </form>
+
+          <div class="biopsy-list-section">
+            <div class="section-label">LOGGED SPECIMEN VIALS (<span id="biopsy-count">0</span>)</div>
+            <div id="biopsy-list" class="biopsy-list">
+              <div class="empty-msg">No biopsy vials logged yet.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: REPORT & ZERO-CLOUD EXPORT ==================== -->
+    <section id="tab-report" class="tab-panel">
+      <div class="export-toolbar no-print">
+        <div class="export-group">
+          <button id="btn-print-report" class="btn btn-primary">🖨️ Print / Save PDF Chart Sheet</button>
+          <button id="btn-export-trials-csv" class="btn btn-outline">⬇ Trials CSV</button>
+          <button id="btn-export-biopsy-csv" class="btn btn-outline">⬇ Biopsy Manifest CSV</button>
+          <button id="btn-export-svg" class="btn btn-outline">⬇ Cortical Map SVG</button>
+          <button id="btn-export-json" class="btn btn-outline">⬇ Full Case JSON</button>
+        </div>
+        <div class="export-group">
+          <label class="btn btn-outline file-upload-btn">
+            ⬆ Import Case JSON
+            <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div id="report-preview" class="report-preview-wrap"></div>
+    </section>
+
+    <!-- ==================== TAB 5: PROTOCOLS & VERIFIED REFERENCES ==================== -->
+    <section id="tab-refs" class="tab-panel no-print">
+      <div class="refs-layout">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>DuLIP &amp; Cognitive Awake Mapping — Anatomical Task-to-Tract Matrix</h2>
+              <p class="muted">Adapted from De Witte et al. (DuLIP, 2015), Ruis (2018), Thiebaut de Schotten et al. (2005), Herbet et al. (2018), and de Zwart et al. (2024). Tailor task selection to tumor anatomy and baseline testing.</p>
+            </div>
+          </div>
+          <div id="protocol-matrix-container" class="matrix-table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Verified Peer-Reviewed Clinical References (PubMed / DOI)</h2>
+              <p class="muted">Every PubMed ID (PMID) and DOI below is verified directly against PubMed records. Stored offline so citations remain readable in air-gapped operating rooms.</p>
+            </div>
+          </div>
+          <div id="references-list" class="references-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

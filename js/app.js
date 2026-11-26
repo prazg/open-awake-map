@@ -1,0 +1,1466 @@
+/**
+ * OpenAwakeMap — Main Offline Application Controller (v2.0)
+ * Supports 26 languages (Nepal/Himalaya, India, Pakistan, Sri Lanka, Bangladesh, Global LMICs),
+ * DuLIP protocols (Object, Action/Syntax, Semantic IFOF, Phonology),
+ * Non-Language Cognitive Awake Mapping (Line Bisection, Facial Emotion, Executive Flanker/Go-NoGo,
+ * Working Memory & Calculation), 4.0s Penfield DES metronome, spatial biopsy logging,
+ * pre-op native-speaker dialect editing, dual-screen BroadcastChannel sync, and verified references.
+ */
+
+import { StimulationAudioEngine } from './audio.js';
+import {
+  LANGUAGE_GROUPS,
+  LANGUAGES,
+  REGIONAL_PACKS,
+  STIMULUS_ITEMS,
+  SEMANTIC_TRIPLETS,
+  getStimulusById,
+  getLabel
+} from './stimuli.js';
+import {
+  ACTION_ITEMS,
+  PHONOLOGY_ITEMS,
+  LINE_BISECTION_TRIALS,
+  EMOTION_ITEMS,
+  EXECUTIVE_TRIALS,
+  CALCULATION_TRIALS,
+  getActionLabel,
+  getEmotionLabel
+} from './dulip-cognitive.js';
+import { PROTOCOL_MATRIX, VERIFIED_REFERENCES } from './references.js';
+import {
+  DEFICIT_META,
+  BIOPSY_ZONES,
+  summarizeTagStats,
+  buildCorticalSvgMarkup,
+  clientToSvgCoords
+} from './brain-map.js';
+import {
+  exportCaseJson,
+  exportDialectPackJson,
+  exportTrialsCsv,
+  exportBiopsiesCsv,
+  exportCorticalMapSvg,
+  renderPrintableReportHtml
+} from './export.js';
+
+const STORAGE_KEY = 'open_awake_map_state_v2';
+const SYNC_KEY = 'open_awake_map_live_sync';
+const QUICK_TAGS = ['1', '2', '3', '4', '5', '6', 'A', 'B'];
+const STIM_MAX_SEC = 4.0;
+
+const audio = new StimulationAudioEngine();
+const syncChannel = 'BroadcastChannel' in window ? new BroadcastChannel('open-awake-map-sync') : null;
+
+function createDefaultState() {
+  return {
+    caseInfo: {
+      caseId: `OR-${new Date().toISOString().slice(0, 10)}-01`,
+      hemisphere: 'left',
+      region: 'Frontal / IFG (Broca / SMA / FAT)',
+      adjunct: 'White-light Microsurgery',
+      l1: 'ne',
+      l2: 'en',
+      pack: 'south_asia'
+    },
+    settings: {
+      literacyFree: true,
+      autoAdvance: true,
+      showExaminerCue: true,
+      stageTheme: 'light'
+    },
+    excludedStimuli: [],
+    customLabels: {},
+    trials: [],
+    mapPins: [],
+    biopsies: [],
+    seizures: []
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw);
+    return {
+      ...createDefaultState(),
+      ...parsed,
+      caseInfo: { ...createDefaultState().caseInfo, ...(parsed.caseInfo || {}) },
+      settings: { ...createDefaultState().settings, ...(parsed.settings || {}) },
+      customLabels: { ...(parsed.customLabels || {}) }
+    };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+let state = loadState();
+
+const runtime = {
+  activeTab: 'setup',
+  taskMode: 'naming', // naming | bilingual | action | semantic | phonology | dual | bisection | emotion | executive | calculation
+  deckOrder: [],
+  deckIndex: 0,
+  semanticIndex: 0,
+  semanticFlipped: false,
+  actionIndex: 0,
+  phonologyIndex: 0,
+  bisectionIndex: 0,
+  bisectionMarkPct: null,
+  bisectionDeviationPct: null,
+  emotionIndex: 0,
+  executiveIndex: 0,
+  calculationIndex: 0,
+  activeLangSlot: 'l1',
+  activeTag: '1',
+  depth: 'cortical',
+  currentMa: 2.0,
+  stimRunning: false,
+  stimStartTime: 0,
+  stimElapsed: 0,
+  stimLastWholeSec: 0,
+  stimRaf: null,
+  seizureActive: false,
+  seizureStartTime: 0,
+  seizureInterval: null,
+  mapMode: 'tag',
+  pendingBiopsyCoords: null,
+  deferredInstallPrompt: null
+};
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {}
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(msg) {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => el.remove(), 2800);
+}
+
+/* ==================== ACTIVE STIMULUS DECK ==================== */
+function getPackItems() {
+  const packId = state.caseInfo.pack || 'all';
+  return STIMULUS_ITEMS.filter((item) => packId === 'all' || item.packs.includes(packId));
+}
+
+function rebuildActiveDeck(preserveCurrent = false) {
+  const excluded = new Set(state.excludedStimuli || []);
+  const activeIds = getPackItems()
+    .map((item) => item.id)
+    .filter((id) => !excluded.has(id));
+
+  const currentId = runtime.deckOrder[runtime.deckIndex];
+  runtime.deckOrder = activeIds.length ? activeIds : [STIMULUS_ITEMS[0].id];
+
+  if (preserveCurrent && currentId && runtime.deckOrder.includes(currentId)) {
+    runtime.deckIndex = runtime.deckOrder.indexOf(currentId);
+  } else {
+    runtime.deckIndex = Math.min(runtime.deckIndex, runtime.deckOrder.length - 1);
+  }
+}
+
+function getCurrentStimulus() {
+  if (!runtime.deckOrder.length) rebuildActiveDeck();
+  return getStimulusById(runtime.deckOrder[runtime.deckIndex]);
+}
+
+function getActiveLanguageCode() {
+  if (runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 && state.caseInfo.l2 !== 'none') {
+    return state.caseInfo.l2;
+  }
+  return state.caseInfo.l1 || 'en';
+}
+
+/* ==================== DUAL-SCREEN SYNC ==================== */
+function broadcastPatientStage() {
+  const item = getCurrentStimulus();
+  const payload = {
+    type: 'stage_update',
+    taskMode: runtime.taskMode,
+    stimulusId: item.id,
+    semanticIndex: runtime.semanticIndex,
+    semanticFlipped: runtime.semanticFlipped,
+    actionIndex: runtime.actionIndex,
+    phonologyIndex: runtime.phonologyIndex,
+    bisectionIndex: runtime.bisectionIndex,
+    bisectionMarkPct: runtime.bisectionMarkPct,
+    emotionIndex: runtime.emotionIndex,
+    executiveIndex: runtime.executiveIndex,
+    calculationIndex: runtime.calculationIndex,
+    activeLangSlot: runtime.activeLangSlot,
+    languageCode: getActiveLanguageCode(),
+    stageTheme: state.settings.stageTheme,
+    stimActive: runtime.stimRunning
+  };
+  if (syncChannel) syncChannel.postMessage(payload);
+  try { localStorage.setItem(SYNC_KEY, JSON.stringify(payload)); } catch {}
+}
+
+if (syncChannel) {
+  syncChannel.onmessage = (e) => {
+    if (e.data && e.data.type === 'patient_ready') broadcastPatientStage();
+  };
+}
+
+/* ==================== NAVIGATION ==================== */
+function switchTab(tabId) {
+  runtime.activeTab = tabId;
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    const active = btn.dataset.tab === tabId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === `tab-${tabId}`);
+  });
+
+  if (tabId === 'mapping') {
+    renderProtocolAdvisor();
+    renderPatientStage();
+    renderTagControls();
+    renderRecentTrials();
+  } else if (tabId === 'cortex') {
+    renderCorticalMap();
+    renderBiopsyList();
+  } else if (tabId === 'report') {
+    renderReportPreview();
+  } else if (tabId === 'refs') {
+    renderReferencesTab();
+  }
+}
+
+/* ==================== TAB 1: SETUP, DIALECT REVIEW & BASELINE ==================== */
+function buildGroupedLanguageOptions(includeNone = false) {
+  let html = includeNone ? '<option value="none">None (Monolingual Mapping)</option>' : '';
+  for (const grp of LANGUAGE_GROUPS) {
+    const langs = Object.values(LANGUAGES).filter((l) => l.group === grp.id);
+    html += `<optgroup label="${escapeHtml(grp.label)}">`;
+    for (const l of langs) {
+      const reviewTag = l.dialectReview ? ' [Dialect Verify]' : '';
+      html += `<option value="${l.code}">${escapeHtml(l.name)} (${escapeHtml(l.native)}) — ${escapeHtml(l.region)}${reviewTag}</option>`;
+    }
+    html += '</optgroup>';
+  }
+  return html;
+}
+
+function updateDialectBanner() {
+  const l1 = LANGUAGES[state.caseInfo.l1];
+  const l2 = LANGUAGES[state.caseInfo.l2];
+  const needsReview = Boolean(l1?.dialectReview || l2?.dialectReview);
+  document.getElementById('dialect-review-banner').classList.toggle('hidden', !needsReview);
+}
+
+function initSetupControls() {
+  const l1Sel = document.getElementById('select-l1');
+  const l2Sel = document.getElementById('select-l2');
+  const packSel = document.getElementById('select-pack');
+
+  l1Sel.innerHTML = buildGroupedLanguageOptions(false);
+  l2Sel.innerHTML = buildGroupedLanguageOptions(true);
+  packSel.innerHTML = Object.values(REGIONAL_PACKS)
+    .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+    .join('');
+
+  syncSetupInputsFromState();
+
+  document.getElementById('input-case-id').addEventListener('input', (e) => {
+    state.caseInfo.caseId = e.target.value;
+    saveState();
+  });
+  document.getElementById('select-hemisphere').addEventListener('change', (e) => {
+    state.caseInfo.hemisphere = e.target.value;
+    saveState();
+    renderCorticalMap();
+    renderProtocolAdvisor();
+  });
+  document.getElementById('select-region').addEventListener('change', (e) => {
+    state.caseInfo.region = e.target.value;
+    saveState();
+    renderProtocolAdvisor();
+  });
+  document.getElementById('select-adjunct').addEventListener('change', (e) => {
+    state.caseInfo.adjunct = e.target.value;
+    saveState();
+  });
+  l1Sel.addEventListener('change', (e) => {
+    state.caseInfo.l1 = e.target.value;
+    saveState();
+    updateDialectBanner();
+    renderBaselineGrid();
+    renderPatientStage();
+  });
+  l2Sel.addEventListener('change', (e) => {
+    state.caseInfo.l2 = e.target.value;
+    saveState();
+    updateDialectBanner();
+    renderPatientStage();
+  });
+  packSel.addEventListener('change', (e) => {
+    state.caseInfo.pack = e.target.value;
+    saveState();
+    rebuildActiveDeck(false);
+    renderBaselineGrid();
+    renderPatientStage();
+  });
+
+  document.getElementById('chk-literacy-free').addEventListener('change', (e) => {
+    state.settings.literacyFree = e.target.checked;
+    saveState();
+    renderPatientStage();
+  });
+  document.getElementById('chk-auto-advance').addEventListener('change', (e) => {
+    state.settings.autoAdvance = e.target.checked;
+    saveState();
+  });
+  document.getElementById('chk-show-examiner-cue').addEventListener('change', (e) => {
+    state.settings.showExaminerCue = e.target.checked;
+    saveState();
+    renderPatientStage();
+  });
+
+  document.getElementById('btn-include-all').addEventListener('click', () => {
+    state.excludedStimuli = [];
+    saveState();
+    rebuildActiveDeck(false);
+    renderBaselineGrid();
+    showToast('All pack items restored to active OR deck.');
+  });
+
+  document.getElementById('btn-export-dialect').addEventListener('click', () => {
+    exportDialectPackJson(state);
+    showToast('Exported dialect pack JSON for community PR / backup.');
+  });
+
+  document.getElementById('btn-start-mapping').addEventListener('click', () => {
+    rebuildActiveDeck(true);
+    switchTab('mapping');
+  });
+
+  document.getElementById('btn-reset-case').addEventListener('click', () => {
+    if (!confirm('Start a fresh case? This clears current trials, pins, and biopsy vials from browser storage. Export JSON first if needed.')) {
+      return;
+    }
+    stopStimulation(false);
+    state = createDefaultState();
+    saveState();
+    syncSetupInputsFromState();
+    rebuildActiveDeck(false);
+    renderBaselineGrid();
+    renderPatientStage();
+    renderTagControls();
+    renderRecentTrials();
+    renderCorticalMap();
+    renderBiopsyList();
+    showToast('New de-identified case initialized.');
+  });
+}
+
+function syncSetupInputsFromState() {
+  document.getElementById('input-case-id').value = state.caseInfo.caseId || '';
+  document.getElementById('select-hemisphere').value = state.caseInfo.hemisphere || 'left';
+  document.getElementById('select-region').value = state.caseInfo.region || 'Frontal / IFG (Broca / SMA / FAT)';
+  document.getElementById('select-adjunct').value = state.caseInfo.adjunct || 'White-light Microsurgery';
+  document.getElementById('select-l1').value = state.caseInfo.l1 || 'ne';
+  document.getElementById('select-l2').value = state.caseInfo.l2 || 'en';
+  document.getElementById('select-pack').value = state.caseInfo.pack || 'south_asia';
+  document.getElementById('chk-literacy-free').checked = Boolean(state.settings.literacyFree);
+  document.getElementById('chk-auto-advance').checked = Boolean(state.settings.autoAdvance);
+  document.getElementById('chk-show-examiner-cue').checked = Boolean(state.settings.showExaminerCue);
+  updateDialectBanner();
+}
+
+function renderBaselineGrid() {
+  const grid = document.getElementById('baseline-grid');
+  const items = getPackItems();
+  const excluded = new Set(state.excludedStimuli || []);
+  const activeCount = items.filter((i) => !excluded.has(i.id)).length;
+  const langCode = state.caseInfo.l1 || 'ne';
+
+  document.getElementById('baseline-summary').textContent = `${activeCount} / ${items.length} Active`;
+
+  grid.innerHTML = items.map((item) => {
+    const isExcluded = excluded.has(item.id);
+    const lbl = getLabel(item, langCode, state.customLabels);
+    const isCustom = Boolean(state.customLabels?.[`${langCode}:${item.id}`]);
+    return `
+      <div class="baseline-item ${isExcluded ? 'excluded' : ''}" data-stim-id="${item.id}" role="button" tabindex="0">
+        <button type="button" class="b-edit-btn" data-edit-stim="${item.id}" title="Edit local dialect word pre-op">✎</button>
+        <span class="b-badge">${isExcluded ? 'EXCL' : (isCustom ? '✓ LOC' : '✓ OK')}</span>
+        ${item.svg}
+        <span class="b-name">${escapeHtml(lbl.text)}</span>
+      </div>`;
+  }).join('');
+
+  grid.querySelectorAll('.b-edit-btn').forEach((editBtn) => {
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = editBtn.dataset.editStim;
+      const item = getStimulusById(id);
+      const current = getLabel(item, langCode, state.customLabels);
+      const langName = (LANGUAGES[langCode] || LANGUAGES.en).name;
+      const newWord = prompt(`Enter patient's verified local word for "${item.labels.en.text}" in ${langName}:`, current.text);
+      if (newWord === null) return;
+      const trimmed = newWord.trim();
+      if (!trimmed) {
+        delete state.customLabels[`${langCode}:${id}`];
+      } else {
+        const newPhon = prompt(`Optional Latin phonetic pronunciation guide for examiner:`, current.phonetic || '');
+        state.customLabels[`${langCode}:${id}`] = { text: trimmed, phonetic: (newPhon || '').trim() };
+      }
+      saveState();
+      renderBaselineGrid();
+      renderPatientStage();
+      showToast(`Updated local dialect word for ${item.labels.en.text}.`);
+    });
+  });
+
+  grid.querySelectorAll('.baseline-item').forEach((card) => {
+    card.addEventListener('click', () => {
+      const id = card.dataset.stimId;
+      const set = new Set(state.excludedStimuli || []);
+      if (set.has(id)) {
+        set.delete(id);
+      } else {
+        if (items.length - set.size <= 1) {
+          showToast('Keep at least 1 active stimulus in the deck.');
+          return;
+        }
+        set.add(id);
+      }
+      state.excludedStimuli = Array.from(set);
+      saveState();
+      rebuildActiveDeck(true);
+      renderBaselineGrid();
+    });
+  });
+}
+
+/* ==================== TAB 2: PROTOCOL ADVISOR & LIVE STAGE ==================== */
+function renderProtocolAdvisor() {
+  const bar = document.getElementById('protocol-advisor-bar');
+  const hemi = state.caseInfo.hemisphere;
+  const region = state.caseInfo.region || '';
+
+  let advice = 'Recommended DuLIP + Cognitive Suite: Object Naming + DuLIP Action/Syntax + Bilingual L1↔L2';
+  if (hemi === 'right' && region.includes('Parietal')) {
+    advice = 'Right Parietal (SLF II / Non-Dominant): Prioritize Line Bisection (Neglect) + Facial Emotion Recognition + Motor Dual-Task';
+  } else if (hemi === 'right' && (region.includes('Frontal') || region.includes('Insular'))) {
+    advice = 'Right Frontal / Insular (Right IFOF / FAT / UF): Prioritize Facial Emotion Recognition + Executive Flanker / Go-NoGo + Line Bisection';
+  } else if (region.includes('Temporal')) {
+    advice = 'Temporal (IFOF / ILF / AF): Prioritize Object Naming + DuLIP Semantic Association (IFOF) + DuLIP Phonology + Bilingual L1↔L2';
+  } else if (region.includes('Parietal')) {
+    advice = 'Left Parietal (AF / SLF III / AG): Prioritize DuLIP Phonology Repetition + Memory & Calculation + Object Naming';
+  } else if (region.includes('Rolandic')) {
+    advice = 'Peri-Rolandic (CST / vPMC): Prioritize Motor + Dual-Task + DuLIP Phonology (Articulation) + Object Naming';
+  } else {
+    advice = 'Left Frontal / IFG / SMA (FAT / AF): Prioritize DuLIP Action/Syntax + Object Naming + Bilingual L1↔L2 + Executive Flanker / Go-NoGo';
+  }
+
+  bar.innerHTML = `
+    <div><strong>Protocol Advisor (${escapeHtml(hemi.toUpperCase())} • ${escapeHtml(region)}):</strong> ${escapeHtml(advice)}</div>
+    <button type="button" class="btn btn-xs btn-outline" id="btn-open-matrix">Full DuLIP &amp; Cognitive Matrix →</button>`;
+
+  const openBtn = document.getElementById('btn-open-matrix');
+  if (openBtn) openBtn.addEventListener('click', () => switchTab('refs'));
+}
+
+function renderPatientStage() {
+  const stage = document.getElementById('patient-stage');
+  const content = document.getElementById('stage-content');
+  const caption = document.getElementById('stage-text-caption');
+  const langBadge = document.getElementById('stage-lang-badge');
+  const counter = document.getElementById('stage-stim-counter');
+  const cueBar = document.getElementById('examiner-cue-bar');
+  const cueBadge = document.getElementById('cue-badge');
+  const cueWord = document.getElementById('cue-word');
+  const cuePhonetic = document.getElementById('cue-phonetic');
+  const cueCarrier = document.getElementById('cue-carrier');
+
+  const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
+  const langCode = getActiveLanguageCode();
+  const langMeta = LANGUAGES[langCode] || LANGUAGES.en;
+
+  stage.classList.toggle('stage-light', state.settings.stageTheme !== 'dark');
+  stage.classList.toggle('stage-dark', state.settings.stageTheme === 'dark');
+  stage.classList.toggle('lang-l2', isL2);
+  stage.classList.toggle('stim-active', runtime.stimRunning);
+
+  langBadge.className = `lang-badge ${isL2 ? 'badge-l2' : 'badge-l1'}`;
+  langBadge.textContent = runtime.taskMode === 'bilingual'
+    ? `${isL2 ? 'L2' : 'L1'} • ${langMeta.name} (${langMeta.native})`
+    : `${langMeta.name} (${langMeta.native})`;
+
+  cueBar.classList.toggle('hidden', !state.settings.showExaminerCue);
+  caption.classList.add('hidden');
+  cueBadge.textContent = 'EXAMINER EXPECTED ANSWER';
+
+  // --- DuLIP Action / Verb Naming & Syntax ---
+  if (runtime.taskMode === 'action') {
+    const act = ACTION_ITEMS[runtime.actionIndex % ACTION_ITEMS.length];
+    const lbl = getActionLabel(act, langCode);
+    counter.textContent = `Action ${(runtime.actionIndex % ACTION_ITEMS.length) + 1} / ${ACTION_ITEMS.length}`;
+    content.innerHTML = act.svg;
+    if (!state.settings.literacyFree) {
+      caption.classList.remove('hidden');
+      caption.textContent = lbl.text;
+    }
+    cueBadge.textContent = 'DuLIP ACTION / SYNTAX';
+    cueWord.textContent = lbl.text;
+    cuePhonetic.textContent = lbl.phonetic ? `/${lbl.phonetic}/` : '';
+    cueCarrier.textContent = `Syntax frame: "${act.syntaxFrameEn}" (${act.tract})`;
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- DuLIP Semantic Association (IFOF) ---
+  if (runtime.taskMode === 'semantic') {
+    const trip = SEMANTIC_TRIPLETS[runtime.semanticIndex % SEMANTIC_TRIPLETS.length];
+    const target = getStimulusById(trip.target);
+    const correct = getStimulusById(trip.correct);
+    const distractor = getStimulusById(trip.distractor);
+    const leftItem = runtime.semanticFlipped ? distractor : correct;
+    const rightItem = runtime.semanticFlipped ? correct : distractor;
+
+    counter.textContent = `Semantic ${(runtime.semanticIndex % SEMANTIC_TRIPLETS.length) + 1} / ${SEMANTIC_TRIPLETS.length}`;
+    content.innerHTML = `
+      <div class="semantic-grid">
+        <div class="semantic-target-box" title="Target stimulus">${target.svg}</div>
+        <div class="semantic-bottom-row">
+          <div class="semantic-option-box ${!runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${leftItem.svg}</div>
+          <div class="semantic-option-box ${runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${rightItem.svg}</div>
+        </div>
+      </div>`;
+
+    const tLbl = getLabel(target, langCode, state.customLabels);
+    const cLbl = getLabel(correct, langCode, state.customLabels);
+    cueBadge.textContent = 'DuLIP SEMANTIC (IFOF)';
+    cueWord.textContent = `${tLbl.text} → ${cLbl.text} (${runtime.semanticFlipped ? 'RIGHT' : 'LEFT'})`;
+    cuePhonetic.textContent = trip.rationale;
+    cueCarrier.textContent = 'Patient points to or names the matching bottom picture (Ventral IFOF stream)';
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- DuLIP Phonological Repetition ---
+  if (runtime.taskMode === 'phonology') {
+    const pho = PHONOLOGY_ITEMS[runtime.phonologyIndex % PHONOLOGY_ITEMS.length];
+    counter.textContent = `Phonology ${(runtime.phonologyIndex % PHONOLOGY_ITEMS.length) + 1} / ${PHONOLOGY_ITEMS.length}`;
+    content.innerHTML = `
+      <div class="auditory-stage">
+        <div class="auditory-icon">👂 🗣️</div>
+        <div class="auditory-prompt">${state.settings.literacyFree ? 'LISTEN &amp; REPEAT' : escapeHtml(pho.prompt)}</div>
+        <div class="stage-subhint">${escapeHtml(pho.type)} — Examiner speaks clearly aloud; patient repeats immediately.</div>
+      </div>`;
+    cueBadge.textContent = 'DuLIP PHONOLOGY PROMPT';
+    cueWord.textContent = pho.prompt;
+    cuePhonetic.textContent = `${pho.syllables} syllables`;
+    cueCarrier.textContent = pho.note;
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- COGNITIVE: Visuospatial Line Bisection (Right Parietal / SLF II) ---
+  if (runtime.taskMode === 'bisection') {
+    const lb = LINE_BISECTION_TRIALS[runtime.bisectionIndex % LINE_BISECTION_TRIALS.length];
+    counter.textContent = `Line ${(runtime.bisectionIndex % LINE_BISECTION_TRIALS.length) + 1} / ${LINE_BISECTION_TRIALS.length}`;
+
+    const dev = runtime.bisectionDeviationPct;
+    const isNeglect = typeof dev === 'number' && Math.abs(dev) >= 10;
+    const devText = typeof dev === 'number'
+      ? `Deviation: ${dev >= 0 ? '+' : ''}${dev.toFixed(1)}% (${dev > 0 ? 'Rightward → Left Neglect Risk' : 'Leftward'}) ${isNeglect ? '⚠ ≥10% THRESHOLD' : '✓ Within Norm'}`
+      : 'Patient touches / points to exact center of the black horizontal line';
+
+    content.innerHTML = `
+      <div class="bisect-stage-box">
+        <div class="bisect-touch-area" id="bisect-touch-area">
+          <div class="bisect-bar" id="bisect-bar" style="width:${lb.widthPct}%;transform:translateX(${lb.offsetPct}%)">
+            ${state.settings.showExaminerCue ? '<div class="bisect-true-mid" title="True 50% midpoint"></div>' : ''}
+            ${typeof runtime.bisectionMarkPct === 'number' ? `<div class="bisect-user-mark" style="left:${runtime.bisectionMarkPct}%"></div>` : ''}
+          </div>
+        </div>
+        <div class="bisect-readout ${isNeglect ? 'neglect-alert' : ''}">${devText}</div>
+      </div>`;
+
+    const barEl = document.getElementById('bisect-bar');
+    const areaEl = document.getElementById('bisect-touch-area');
+    if (barEl && areaEl) {
+      areaEl.addEventListener('click', (e) => {
+        const rect = barEl.getBoundingClientRect();
+        const clampedX = Math.max(rect.left, Math.min(rect.right, e.clientX));
+        const pct = ((clampedX - rect.left) / rect.width) * 100;
+        // Signed deviation relative to half-length (-100% far left, 0% center, +100% far right)
+        const deviationPct = (pct - 50) * 2;
+        runtime.bisectionMarkPct = Number(pct.toFixed(1));
+        runtime.bisectionDeviationPct = Number(deviationPct.toFixed(1));
+
+        const noteEl = document.getElementById('input-trial-note');
+        noteEl.value = `Line Bisection: ${deviationPct >= 0 ? '+' : ''}${deviationPct.toFixed(1)}% dev`;
+        renderPatientStage();
+      });
+    }
+
+    cueBadge.textContent = 'LINE BISECTION (SLF II)';
+    cueWord.textContent = lb.label;
+    cuePhonetic.textContent = 'Threshold: >+10% rightward = Left Neglect';
+    cueCarrier.textContent = 'Thiebaut de Schotten et al., Science 2005 (PMID 16195465)';
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- COGNITIVE: Social Cognition / Facial Emotion Recognition ---
+  if (runtime.taskMode === 'emotion') {
+    const emo = EMOTION_ITEMS[runtime.emotionIndex % EMOTION_ITEMS.length];
+    const lbl = getEmotionLabel(emo, langCode);
+    counter.textContent = `Emotion ${(runtime.emotionIndex % EMOTION_ITEMS.length) + 1} / ${EMOTION_ITEMS.length}`;
+    content.innerHTML = emo.svg;
+    if (!state.settings.literacyFree) {
+      caption.classList.remove('hidden');
+      caption.textContent = lbl;
+    }
+    cueBadge.textContent = 'SOCIAL COGNITION / MENTALIZING';
+    cueWord.textContent = lbl;
+    cuePhonetic.textContent = emo.tract;
+    cueCarrier.textContent = 'Patient names the facial emotion (Herbet et al., Neuropsychologia 2018, PMID 29360518)';
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- COGNITIVE: Executive Arrow Flanker & Go/No-Go ---
+  if (runtime.taskMode === 'executive') {
+    const ex = EXECUTIVE_TRIALS[runtime.executiveIndex % EXECUTIVE_TRIALS.length];
+    counter.textContent = `Exec ${(runtime.executiveIndex % EXECUTIVE_TRIALS.length) + 1} / ${EXECUTIVE_TRIALS.length}`;
+    if (ex.kind === 'nogo') {
+      content.innerHTML = `
+        <div class="flanker-stage">
+          <div class="nogo-octagon">✋</div>
+          <div class="stage-subhint">NO-GO TRIAL: Patient must inhibit response / remain silent</div>
+        </div>`;
+    } else if (ex.kind === 'go') {
+      content.innerHTML = `
+        <div class="flanker-stage">
+          <div class="go-disc">✓</div>
+          <div class="stage-subhint">GO TRIAL: Patient taps or says "GO" immediately</div>
+        </div>`;
+    } else {
+      content.innerHTML = `
+        <div class="flanker-stage">
+          <div class="flanker-arrows">${ex.arrows.map((a, idx) => `<span class="${idx === 2 ? 'center-arrow' : ''}">${a}</span>`).join('')}</div>
+          <div class="stage-subhint">Patient states/points direction of the CENTER (blue) arrow only</div>
+        </div>`;
+    }
+    cueBadge.textContent = 'EXECUTIVE INHIBITION (DLPFC / FAT)';
+    cueWord.textContent = ex.answer;
+    cuePhonetic.textContent = ex.congruent ? 'Congruent / Go' : 'Incongruent / Inhibition';
+    cueCarrier.textContent = 'Literacy-free executive control (Ruis, JCEN 2018, PMID 30067443)';
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- COGNITIVE: Working Memory & Calculation ---
+  if (runtime.taskMode === 'calculation') {
+    const calc = CALCULATION_TRIALS[runtime.calculationIndex % CALCULATION_TRIALS.length];
+    counter.textContent = `Calc ${(runtime.calculationIndex % CALCULATION_TRIALS.length) + 1} / ${CALCULATION_TRIALS.length}`;
+    content.innerHTML = `
+      <div class="calc-stage">
+        <div class="calc-prompt">${escapeHtml(calc.prompt)}</div>
+        <div class="stage-subhint">Examiner may also present orally for non-literate patients</div>
+      </div>`;
+    cueBadge.textContent = 'WORKING MEMORY / CALCULATION';
+    cueWord.textContent = `Answer: ${calc.answer}`;
+    cuePhonetic.textContent = calc.op === 'rev' ? 'Backward Digit Span' : 'Arithmetic';
+    cueCarrier.textContent = calc.note;
+    broadcastPatientStage();
+    return;
+  }
+
+  // --- Default: Object Naming, Bilingual L1↔L2, or Motor Dual-Task ---
+  const item = getCurrentStimulus();
+  const lbl = getLabel(item, langCode, state.customLabels);
+  counter.textContent = `${runtime.deckIndex + 1} / ${runtime.deckOrder.length}`;
+
+  if (runtime.taskMode === 'dual') {
+    content.innerHTML = `
+      <div class="dual-stage-wrap">
+        <div class="motor-metronome-disc">
+          <div class="motor-hand-glyph">✊</div>
+          <div class="motor-sub">CLENCH / OPEN</div>
+        </div>
+        <div class="dual-stim-svg">${item.svg}</div>
+      </div>`;
+  } else {
+    content.innerHTML = item.svg;
+  }
+
+  if (!state.settings.literacyFree) {
+    caption.classList.remove('hidden');
+    caption.textContent = lbl.text;
+  }
+
+  cueWord.textContent = lbl.text;
+  cuePhonetic.textContent = lbl.phonetic ? `/${lbl.phonetic}/` : '';
+  cueCarrier.textContent = `Carrier phrase: "${langMeta.carrier}"`;
+
+  broadcastPatientStage();
+}
+
+function advanceStimulus(delta = 1) {
+  if (runtime.taskMode === 'semantic') {
+    runtime.semanticIndex = (runtime.semanticIndex + delta + SEMANTIC_TRIPLETS.length) % SEMANTIC_TRIPLETS.length;
+    runtime.semanticFlipped = Math.random() < 0.5;
+  } else if (runtime.taskMode === 'action') {
+    runtime.actionIndex = (runtime.actionIndex + delta + ACTION_ITEMS.length) % ACTION_ITEMS.length;
+  } else if (runtime.taskMode === 'phonology') {
+    runtime.phonologyIndex = (runtime.phonologyIndex + delta + PHONOLOGY_ITEMS.length) % PHONOLOGY_ITEMS.length;
+  } else if (runtime.taskMode === 'bisection') {
+    runtime.bisectionIndex = (runtime.bisectionIndex + delta + LINE_BISECTION_TRIALS.length) % LINE_BISECTION_TRIALS.length;
+    runtime.bisectionMarkPct = null;
+    runtime.bisectionDeviationPct = null;
+  } else if (runtime.taskMode === 'emotion') {
+    runtime.emotionIndex = (runtime.emotionIndex + delta + EMOTION_ITEMS.length) % EMOTION_ITEMS.length;
+  } else if (runtime.taskMode === 'executive') {
+    runtime.executiveIndex = (runtime.executiveIndex + delta + EXECUTIVE_TRIALS.length) % EXECUTIVE_TRIALS.length;
+  } else if (runtime.taskMode === 'calculation') {
+    runtime.calculationIndex = (runtime.calculationIndex + delta + CALCULATION_TRIALS.length) % CALCULATION_TRIALS.length;
+  } else {
+    if (!runtime.deckOrder.length) rebuildActiveDeck();
+    runtime.deckIndex = (runtime.deckIndex + delta + runtime.deckOrder.length) % runtime.deckOrder.length;
+    if (runtime.taskMode === 'bilingual' && state.caseInfo.l2 && state.caseInfo.l2 !== 'none') {
+      runtime.activeLangSlot = runtime.activeLangSlot === 'l1' ? 'l2' : 'l1';
+    } else {
+      runtime.activeLangSlot = 'l1';
+    }
+  }
+  renderPatientStage();
+}
+
+function shuffleDeck() {
+  for (let i = runtime.deckOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [runtime.deckOrder[i], runtime.deckOrder[j]] = [runtime.deckOrder[j], runtime.deckOrder[i]];
+  }
+  runtime.deckIndex = 0;
+  renderPatientStage();
+  showToast('Active stimulus deck shuffled.');
+}
+
+/* ==================== 4-SECOND PENFIELD METRONOME ==================== */
+function startStimulation() {
+  if (runtime.stimRunning) return;
+  if (runtime.seizureActive) {
+    showToast('Resolve active seizure/afterdischarge timer before stimulating.');
+    return;
+  }
+
+  runtime.stimRunning = true;
+  runtime.stimStartTime = performance.now();
+  runtime.stimElapsed = 0;
+  runtime.stimLastWholeSec = 0;
+
+  const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
+  audio.playStimStart(isL2);
+
+  const btn = document.getElementById('btn-stim-toggle');
+  btn.textContent = '■ STOP STIM';
+  btn.classList.add('running');
+  document.getElementById('stage-stim-indicator').classList.remove('hidden');
+  document.getElementById('patient-stage').classList.add('stim-active');
+  document.getElementById('metro-status').textContent = `STIMULATING Tag ${runtime.activeTag} @ ${runtime.currentMa.toFixed(1)} mA — Lift probe at 4.0s tone`;
+  broadcastPatientStage();
+
+  const tick = (now) => {
+    if (!runtime.stimRunning) return;
+    const elapsed = (now - runtime.stimStartTime) / 1000;
+    runtime.stimElapsed = Math.min(STIM_MAX_SEC, elapsed);
+
+    const whole = Math.floor(runtime.stimElapsed);
+    if (whole > runtime.stimLastWholeSec && whole >= 1 && whole <= 3) {
+      runtime.stimLastWholeSec = whole;
+      audio.playSecondTick(whole);
+    }
+
+    updateMetronomeUi(runtime.stimElapsed);
+
+    if (elapsed >= STIM_MAX_SEC) {
+      audio.playStimStop();
+      stopStimulation(true);
+      return;
+    }
+    runtime.stimRaf = requestAnimationFrame(tick);
+  };
+  runtime.stimRaf = requestAnimationFrame(tick);
+}
+
+function stopStimulation(reachedMax = false) {
+  if (runtime.stimRaf) cancelAnimationFrame(runtime.stimRaf);
+  runtime.stimRaf = null;
+  const finalSec = runtime.stimRunning ? runtime.stimElapsed : 0;
+  runtime.stimRunning = false;
+
+  const btn = document.getElementById('btn-stim-toggle');
+  btn.textContent = '▶ START 4s STIM';
+  btn.classList.remove('running');
+  document.getElementById('stage-stim-indicator').classList.add('hidden');
+  document.getElementById('patient-stage').classList.remove('stim-active');
+
+  document.getElementById('metro-status').textContent = reachedMax
+    ? '4.0s LIMIT REACHED — Probe OFF! Tap outcome below.'
+    : (finalSec > 0 ? `Stopped at ${finalSec.toFixed(1)}s — Tap outcome below.` : 'READY — Press Space or Tap Start');
+
+  if (!reachedMax) updateMetronomeUi(finalSec);
+  broadcastPatientStage();
+}
+
+function updateMetronomeUi(sec) {
+  document.getElementById('metro-seconds').textContent = sec.toFixed(1);
+  const pct = Math.min(100, (sec / STIM_MAX_SEC) * 100);
+  document.getElementById('metro-progress-fill').style.width = `${pct}%`;
+}
+
+/* ==================== SEIZURE / AFTERDISCHARGE TIMER ==================== */
+function startSeizureTimer() {
+  if (runtime.seizureActive) return;
+  stopStimulation(false);
+  audio.playSeizureAlert();
+  runtime.seizureActive = true;
+  runtime.seizureStartTime = Date.now();
+
+  document.getElementById('seizure-banner').classList.remove('hidden');
+  document.getElementById('seizure-clock').textContent = '00:00';
+
+  runtime.seizureInterval = setInterval(() => {
+    const secs = Math.floor((Date.now() - runtime.seizureStartTime) / 1000);
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+    const ss = String(secs % 60).padStart(2, '0');
+    document.getElementById('seizure-clock').textContent = `${mm}:${ss}`;
+  }, 500);
+}
+
+function resolveSeizureTimer() {
+  if (!runtime.seizureActive) return;
+  clearInterval(runtime.seizureInterval);
+  const durationSec = Math.max(1, Math.round((Date.now() - runtime.seizureStartTime) / 1000));
+  runtime.seizureActive = false;
+  document.getElementById('seizure-banner').classList.add('hidden');
+
+  state.seizures.push({
+    id: `sz-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    tag: runtime.activeTag,
+    currentMa: runtime.currentMa,
+    durationSec
+  });
+  saveState();
+  showToast(`Logged seizure/afterdischarge (${durationSec}s) at Tag ${runtime.activeTag}.`);
+}
+
+/* ==================== 1-TAP OUTCOME LOGGING & TAGS ==================== */
+function renderTagControls() {
+  const container = document.getElementById('quick-tags');
+  const stats = summarizeTagStats(state.trials);
+
+  const allTags = Array.from(new Set([...QUICK_TAGS, ...Object.keys(stats), runtime.activeTag]));
+  container.innerHTML = allTags.map((tag) => {
+    const st = stats[tag];
+    const active = tag === runtime.activeTag;
+    const confirmed = st && st.confirmedEloquent;
+    return `<button type="button" class="tag-chip ${active ? 'active' : ''} ${confirmed ? 'confirmed' : ''}" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`;
+  }).join('');
+
+  container.querySelectorAll('.tag-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      runtime.activeTag = btn.dataset.tag;
+      renderTagControls();
+    });
+  });
+
+  document.getElementById('display-ma').textContent = `${runtime.currentMa.toFixed(1)} mA`;
+
+  const activeStat = stats[runtime.activeTag];
+  const statBox = document.getElementById('active-tag-badge');
+  const statVal = document.getElementById('active-tag-stat');
+  statBox.querySelector('.section-label').textContent = `TAG ${runtime.activeTag} STATUS`;
+
+  if (!activeStat) {
+    statBox.classList.remove('eloquent');
+    statVal.textContent = '0 / 0 trials';
+  } else if (activeStat.confirmedEloquent) {
+    statBox.classList.add('eloquent');
+    statVal.textContent = `★ ELOQUENT (${activeStat.positives}/${activeStat.total})`;
+  } else {
+    statBox.classList.remove('eloquent');
+    statVal.textContent = `${activeStat.positives} pos / ${activeStat.total} trials`;
+  }
+}
+
+function logOutcome(outcomeKey) {
+  const durationSec = Number((runtime.stimElapsed || 0).toFixed(1));
+  if (runtime.stimRunning) stopStimulation(false);
+
+  const meta = DEFICIT_META[outcomeKey] || DEFICIT_META.normal;
+  audio.playLogConfirm(meta.isDeficit);
+
+  const langCode = getActiveLanguageCode();
+  let stimulusId = '';
+  let stimulusLabel = '';
+  let metricValue = '';
+
+  if (runtime.taskMode === 'semantic') {
+    const trip = SEMANTIC_TRIPLETS[runtime.semanticIndex % SEMANTIC_TRIPLETS.length];
+    stimulusId = trip.id;
+    stimulusLabel = `${getLabel(getStimulusById(trip.target), langCode, state.customLabels).text} → ${getLabel(getStimulusById(trip.correct), langCode, state.customLabels).text}`;
+  } else if (runtime.taskMode === 'action') {
+    const act = ACTION_ITEMS[runtime.actionIndex % ACTION_ITEMS.length];
+    stimulusId = act.id;
+    stimulusLabel = getActionLabel(act, langCode).text;
+  } else if (runtime.taskMode === 'phonology') {
+    const pho = PHONOLOGY_ITEMS[runtime.phonologyIndex % PHONOLOGY_ITEMS.length];
+    stimulusId = pho.id;
+    stimulusLabel = pho.prompt;
+  } else if (runtime.taskMode === 'bisection') {
+    const lb = LINE_BISECTION_TRIALS[runtime.bisectionIndex % LINE_BISECTION_TRIALS.length];
+    stimulusId = lb.id;
+    stimulusLabel = lb.label;
+    if (typeof runtime.bisectionDeviationPct === 'number') {
+      metricValue = `${runtime.bisectionDeviationPct >= 0 ? '+' : ''}${runtime.bisectionDeviationPct.toFixed(1)}%`;
+    }
+  } else if (runtime.taskMode === 'emotion') {
+    const emo = EMOTION_ITEMS[runtime.emotionIndex % EMOTION_ITEMS.length];
+    stimulusId = emo.id;
+    stimulusLabel = getEmotionLabel(emo, langCode);
+  } else if (runtime.taskMode === 'executive') {
+    const ex = EXECUTIVE_TRIALS[runtime.executiveIndex % EXECUTIVE_TRIALS.length];
+    stimulusId = ex.id;
+    stimulusLabel = ex.answer;
+  } else if (runtime.taskMode === 'calculation') {
+    const calc = CALCULATION_TRIALS[runtime.calculationIndex % CALCULATION_TRIALS.length];
+    stimulusId = calc.id;
+    stimulusLabel = calc.prompt;
+  } else {
+    const item = getCurrentStimulus();
+    stimulusId = item.id;
+    stimulusLabel = getLabel(item, langCode, state.customLabels).text;
+  }
+
+  const noteInput = document.getElementById('input-trial-note');
+  const trial = {
+    id: `tr-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    tag: runtime.activeTag,
+    depth: runtime.depth,
+    currentMa: runtime.currentMa,
+    durationSec,
+    taskMode: runtime.taskMode,
+    languageCode: langCode,
+    stimulusId,
+    stimulusLabel,
+    outcome: outcomeKey,
+    metricValue,
+    notes: noteInput.value.trim()
+  };
+
+  state.trials.push(trial);
+  noteInput.value = '';
+  saveState();
+
+  const stats = summarizeTagStats(state.trials);
+  if (meta.isDeficit && stats[runtime.activeTag]?.positives === 2) {
+    showToast(`★ Tag ${runtime.activeTag} CONFIRMED ELOQUENT (2+ positive trials) — PRESERVE!`);
+  }
+
+  runtime.stimElapsed = 0;
+  updateMetronomeUi(0);
+  renderTagControls();
+  renderRecentTrials();
+
+  if (state.settings.autoAdvance) {
+    advanceStimulus(1);
+  }
+}
+
+function renderRecentTrials() {
+  const list = document.getElementById('recent-trials-list');
+  document.getElementById('trial-count').textContent = state.trials.length;
+
+  if (!state.trials.length) {
+    list.innerHTML = '<div class="empty-msg">No stimulation trials logged yet. Start 4s timer and tap an outcome.</div>';
+    return;
+  }
+
+  const recent = state.trials.slice(-12).reverse();
+  list.innerHTML = recent.map((t) => {
+    const meta = DEFICIT_META[t.outcome] || DEFICIT_META.normal;
+    const timeStr = new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return `
+      <div class="trial-row ${meta.isDeficit ? 'is-deficit' : ''}">
+        <div>
+          <strong>Tag ${escapeHtml(t.tag)}</strong> (${t.currentMa.toFixed(1)} mA, ${t.depth === 'subcortical' ? 'Subctx' : 'Ctx'}) —
+          <span style="color:${meta.color};font-weight:800">${escapeHtml(meta.label)}</span>
+          <span class="muted-sm">• [${escapeHtml(t.taskMode)}] ${escapeHtml(t.stimulusLabel)} [${escapeHtml(t.languageCode.toUpperCase())}]${t.metricValue ? ` (${escapeHtml(t.metricValue)})` : ''}${t.notes ? ` — "${escapeHtml(t.notes)}"` : ''}</span>
+        </div>
+        <span class="muted-sm">${timeStr}</span>
+      </div>`;
+  }).join('');
+}
+
+/* ==================== TAB 3: CORTICAL MAP & BIOPSY VIALS ==================== */
+function renderCorticalMap() {
+  const container = document.getElementById('cortical-map-container');
+  container.innerHTML = buildCorticalSvgMarkup(state, { printMode: false });
+  updateMapInstruction();
+
+  const svgEl = container.querySelector('#cortical-svg');
+  if (svgEl) {
+    svgEl.addEventListener('click', (e) => {
+      const pinNode = e.target.closest('.map-pin-node');
+      if (runtime.mapMode === 'delete' && pinNode) {
+        const type = pinNode.dataset.pinType;
+        const id = pinNode.dataset.pinId;
+        if (type === 'tag') {
+          state.mapPins = state.mapPins.filter((p) => p.id !== id);
+          showToast('Removed cortical tag pin.');
+        } else if (type === 'biopsy') {
+          const bio = state.biopsies.find((b) => b.id === id);
+          if (bio) { delete bio.x; delete bio.y; }
+          showToast('Cleared biopsy pin coordinates (vial remains in manifest).');
+        }
+        saveState();
+        renderCorticalMap();
+        renderBiopsyList();
+        return;
+      }
+
+      if (runtime.mapMode === 'delete') return;
+
+      const { x, y } = clientToSvgCoords(svgEl, e.clientX, e.clientY);
+
+      if (runtime.mapMode === 'tag') {
+        const existing = state.mapPins.find((p) => p.tag === runtime.activeTag);
+        if (existing) {
+          existing.x = x;
+          existing.y = y;
+          existing.depth = runtime.depth;
+        } else {
+          state.mapPins.push({
+            id: `pin-${Date.now()}`,
+            tag: runtime.activeTag,
+            depth: runtime.depth,
+            x,
+            y
+          });
+        }
+        saveState();
+        renderCorticalMap();
+        showToast(`Placed Tag ${runtime.activeTag} on cortical map.`);
+      } else if (runtime.mapMode === 'biopsy') {
+        runtime.pendingBiopsyCoords = { x, y };
+        const vialId = document.getElementById('bio-vial-id').value.trim() || nextVialId();
+        const existing = state.biopsies.find((b) => b.vialId === vialId);
+        if (existing) {
+          existing.x = x;
+          existing.y = y;
+          saveState();
+          renderCorticalMap();
+          renderBiopsyList();
+          showToast(`Pinned ${vialId} at (${x}, ${y}).`);
+        } else {
+          addBiopsyFromForm({ x, y });
+        }
+      }
+    });
+  }
+
+  const stats = summarizeTagStats(state.trials);
+  const chipsEl = document.getElementById('tag-summary-chips');
+  const entries = Object.values(stats).sort((a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true }));
+  if (!entries.length) {
+    chipsEl.innerHTML = '<span class="muted-sm">No stimulation trials yet. Run trials in Tab 2 to populate tag eloquence badges.</span>';
+  } else {
+    chipsEl.innerHTML = entries.map((st) => `
+      <span class="summary-chip ${st.confirmedEloquent ? 'eloquent' : ''}">
+        Tag ${escapeHtml(st.tag)}: ${st.positives}/${st.total} (${st.maxCurrent.toFixed(1)} mA) ${st.confirmedEloquent ? '★ ELOQUENT' : ''}
+      </span>`).join('');
+  }
+}
+
+function updateMapInstruction() {
+  const el = document.getElementById('map-instruction');
+  if (runtime.mapMode === 'tag') {
+    el.innerHTML = `Tap on the hemisphere to place active <strong>Tag ${escapeHtml(runtime.activeTag)}</strong> (${escapeHtml(runtime.depth)}). Switch active tag in Tab 2.`;
+  } else if (runtime.mapMode === 'biopsy') {
+    const vid = document.getElementById('bio-vial-id').value.trim() || nextVialId();
+    el.innerHTML = `Tap on the hemisphere to log &amp; spatially pin biopsy vial <strong>${escapeHtml(vid)}</strong>.`;
+  } else {
+    el.innerHTML = 'Tap any placed tag circle or biopsy diamond to remove it from the diagram.';
+  }
+}
+
+function nextVialId() {
+  const nextNum = (state.biopsies?.length || 0) + 1;
+  return `BIO-${String(nextNum).padStart(2, '0')}`;
+}
+
+function addBiopsyFromForm(coords = null) {
+  const vialInput = document.getElementById('bio-vial-id');
+  const nearestInput = document.getElementById('bio-nearest-tag');
+  const zoneSel = document.getElementById('bio-zone');
+  const adjunctSel = document.getElementById('bio-adjunct');
+  const fixSel = document.getElementById('bio-fixative');
+  const notesInput = document.getElementById('bio-notes');
+
+  const vialId = vialInput.value.trim() || nextVialId();
+  const pt = coords || runtime.pendingBiopsyCoords;
+
+  const entry = {
+    id: `bio-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    vialId,
+    zone: zoneSel.value,
+    adjunctStatus: adjunctSel.value,
+    fixative: fixSel.value,
+    nearestTag: nearestInput.value.trim(),
+    notes: notesInput.value.trim(),
+    ...(pt ? { x: pt.x, y: pt.y } : {})
+  };
+
+  state.biopsies.push(entry);
+  runtime.pendingBiopsyCoords = null;
+  saveState();
+
+  vialInput.value = nextVialId();
+  notesInput.value = '';
+  document.getElementById('bio-coord-status').textContent = pt
+    ? `Saved ${vialId} with cortical coordinates (${pt.x}, ${pt.y}).`
+    : `Saved ${vialId}. Switch map to "Place Biopsy Vial" to pin next vial.`;
+
+  renderCorticalMap();
+  renderBiopsyList();
+  showToast(`Logged biopsy specimen ${vialId}.`);
+}
+
+function renderBiopsyList() {
+  const list = document.getElementById('biopsy-list');
+  document.getElementById('biopsy-count').textContent = state.biopsies.length;
+
+  if (!state.biopsies.length) {
+    list.innerHTML = '<div class="empty-msg">No biopsy vials logged yet.</div>';
+    return;
+  }
+
+  list.innerHTML = state.biopsies.slice().reverse().map((b) => {
+    const z = BIOPSY_ZONES[b.zone] || BIOPSY_ZONES.enhancing_core;
+    const coordStr = typeof b.x === 'number' ? `Pinned (${b.x}, ${b.y})` : 'Unpinned';
+    const warn = b.fixative === 'unbuffered_formalin' ? ' • ⚠ Unbuffered Formalin' : '';
+    return `
+      <div class="biopsy-item" style="border-left-color:${z.color}">
+        <div>
+          <strong>${escapeHtml(b.vialId)}</strong> — ${escapeHtml(z.label)}
+          <div class="muted-sm">${escapeHtml(b.adjunctStatus)} • ${coordStr}${b.nearestTag ? ` • Near ${escapeHtml(b.nearestTag)}` : ''}${warn}</div>
+          ${b.notes ? `<div class="muted-sm">${escapeHtml(b.notes)}</div>` : ''}
+        </div>
+        <button type="button" class="btn btn-xs btn-outline btn-danger-text" data-del-bio="${escapeHtml(b.id)}" title="Remove vial">✕</button>
+      </div>`;
+  }).join('');
+
+  list.querySelectorAll('[data-del-bio]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.biopsies = state.biopsies.filter((b) => b.id !== btn.dataset.delBio);
+      saveState();
+      renderCorticalMap();
+      renderBiopsyList();
+    });
+  });
+}
+
+/* ==================== TAB 4: REPORT & EXPORT ==================== */
+function renderReportPreview() {
+  document.getElementById('report-preview').innerHTML = renderPrintableReportHtml(state);
+}
+
+/* ==================== TAB 5: PROTOCOLS & VERIFIED REFERENCES ==================== */
+function renderReferencesTab() {
+  const matrixEl = document.getElementById('protocol-matrix-container');
+  matrixEl.innerHTML = `
+    <table class="dark-table">
+      <thead>
+        <tr>
+          <th>Anatomical Region</th>
+          <th>Key White-Matter Tracts</th>
+          <th>Recommended DuLIP &amp; Cognitive Tasks</th>
+          <th>Target Intraoperative Deficits</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${PROTOCOL_MATRIX.map((row) => `
+          <tr>
+            <td><strong>${escapeHtml(row.region)}</strong></td>
+            <td>${escapeHtml(row.tracts)}</td>
+            <td>${row.recommendedTasks.map((t) => `• ${escapeHtml(t)}`).join('<br/>')}</td>
+            <td>${escapeHtml(row.keyDeficits)}</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+
+  const refsEl = document.getElementById('references-list');
+  const grouped = {};
+  for (const r of VERIFIED_REFERENCES) {
+    if (!grouped[r.category]) grouped[r.category] = [];
+    grouped[r.category].push(r);
+  }
+
+  refsEl.innerHTML = Object.entries(grouped).map(([cat, items]) => `
+    <div>
+      <div class="ref-category-title">${escapeHtml(cat)}</div>
+      ${items.map((r) => `
+        <div class="ref-item">
+          <div class="ref-citation">${escapeHtml(r.citation)}</div>
+          <div class="ref-relevance">${escapeHtml(r.relevance)}</div>
+          <div class="ref-links">
+            ${r.pmid ? `<a class="ref-link-pill" href="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(r.pmid)}/" target="_blank" rel="noopener noreferrer">PMID: ${escapeHtml(r.pmid)} ↗</a>` : ''}
+            ${r.pmcid ? `<a class="ref-link-pill" href="https://pmc.ncbi.nlm.nih.gov/articles/${encodeURIComponent(r.pmcid)}/" target="_blank" rel="noopener noreferrer">PMCID: ${escapeHtml(r.pmcid)} ↗</a>` : ''}
+            ${r.doi ? `<a class="ref-link-pill" href="https://doi.org/${encodeURI(r.doi)}" target="_blank" rel="noopener noreferrer">DOI: ${escapeHtml(r.doi)} ↗</a>` : ''}
+          </div>
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+/* ==================== WIRING EVENTS & KEYBOARD SHORTCUTS ==================== */
+function bindGlobalEvents() {
+  document.querySelectorAll('.nav-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.querySelectorAll('[data-task]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      runtime.taskMode = btn.dataset.task;
+      runtime.bisectionMarkPct = null;
+      runtime.bisectionDeviationPct = null;
+      if (runtime.taskMode === 'bilingual' && (!state.caseInfo.l2 || state.caseInfo.l2 === 'none')) {
+        showToast('Tip: Select a Second Language (L2) in Setup to enable L1↔L2 code-switching.');
+      }
+      document.querySelectorAll('[data-task]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderPatientStage();
+    });
+  });
+
+  document.getElementById('btn-prev-stim').addEventListener('click', () => advanceStimulus(-1));
+  document.getElementById('btn-next-stim').addEventListener('click', () => advanceStimulus(1));
+  document.getElementById('btn-shuffle-stim').addEventListener('click', shuffleDeck);
+  document.getElementById('btn-stage-theme').addEventListener('click', () => {
+    state.settings.stageTheme = state.settings.stageTheme === 'dark' ? 'light' : 'dark';
+    saveState();
+    renderPatientStage();
+  });
+
+  document.getElementById('btn-dual-screen').addEventListener('click', () => {
+    window.open('./patient.html', 'OpenAwakeMapPatient', 'width=1024,height=768');
+    setTimeout(broadcastPatientStage, 500);
+  });
+
+  document.getElementById('btn-stim-toggle').addEventListener('click', () => {
+    if (runtime.stimRunning) stopStimulation(false);
+    else startStimulation();
+  });
+
+  document.getElementById('btn-mute').addEventListener('click', (e) => {
+    audio.setMuted(!audio.muted);
+    e.currentTarget.textContent = audio.muted ? '🔇 Muted' : '🔊 Audio On';
+  });
+
+  document.getElementById('btn-seizure').addEventListener('click', startSeizureTimer);
+  document.getElementById('btn-seizure-stop').addEventListener('click', resolveSeizureTimer);
+
+  document.getElementById('btn-set-tag').addEventListener('click', () => {
+    const val = document.getElementById('input-custom-tag').value.trim().toUpperCase();
+    if (!val) return;
+    runtime.activeTag = val;
+    document.getElementById('input-custom-tag').value = '';
+    renderTagControls();
+  });
+
+  document.querySelectorAll('[data-depth]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      runtime.depth = btn.dataset.depth;
+      document.querySelectorAll('[data-depth]').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  document.getElementById('btn-ma-down').addEventListener('click', () => {
+    runtime.currentMa = Math.max(0.5, Number((runtime.currentMa - 0.5).toFixed(1)));
+    renderTagControls();
+  });
+  document.getElementById('btn-ma-up').addEventListener('click', () => {
+    runtime.currentMa = Math.min(12.0, Number((runtime.currentMa + 0.5).toFixed(1)));
+    renderTagControls();
+  });
+
+  document.querySelectorAll('[data-outcome]').forEach((btn) => {
+    btn.addEventListener('click', () => logOutcome(btn.dataset.outcome));
+  });
+
+  document.getElementById('btn-undo-trial').addEventListener('click', () => {
+    if (!state.trials.length) return;
+    const removed = state.trials.pop();
+    saveState();
+    renderTagControls();
+    renderRecentTrials();
+    showToast(`Undid last trial (Tag ${removed.tag}).`);
+  });
+
+  document.getElementById('btn-goto-map-pin').addEventListener('click', () => {
+    runtime.mapMode = 'tag';
+    document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mapMode === 'tag'));
+    switchTab('cortex');
+  });
+
+  document.querySelectorAll('[data-map-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      runtime.mapMode = btn.dataset.mapMode;
+      document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+      updateMapInstruction();
+    });
+  });
+
+  document.getElementById('bio-fixative').addEventListener('change', (e) => {
+    document.getElementById('fixative-qc-warning').classList.toggle('hidden', e.target.value !== 'unbuffered_formalin');
+  });
+
+  document.getElementById('biopsy-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    addBiopsyFromForm(null);
+  });
+
+  window.addEventListener('beforeprint', renderReportPreview);
+  document.getElementById('btn-print-report').addEventListener('click', () => {
+    renderReportPreview();
+    window.print();
+  });
+  document.getElementById('btn-export-trials-csv').addEventListener('click', () => exportTrialsCsv(state));
+  document.getElementById('btn-export-biopsy-csv').addEventListener('click', () => exportBiopsiesCsv(state));
+  document.getElementById('btn-export-svg').addEventListener('click', () => exportCorticalMapSvg(state));
+  document.getElementById('btn-export-json').addEventListener('click', () => exportCaseJson(state));
+
+  document.getElementById('input-import-json').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const imported = JSON.parse(String(reader.result));
+        if (!imported.caseInfo || !Array.isArray(imported.trials)) {
+          throw new Error('Invalid OpenAwakeMap JSON format');
+        }
+        state = {
+          ...createDefaultState(),
+          ...imported,
+          caseInfo: { ...createDefaultState().caseInfo, ...imported.caseInfo },
+          settings: { ...createDefaultState().settings, ...(imported.settings || {}) },
+          customLabels: { ...(imported.customLabels || {}) }
+        };
+        saveState();
+        syncSetupInputsFromState();
+        rebuildActiveDeck(false);
+        renderBaselineGrid();
+        renderReportPreview();
+        showToast(`Loaded case ${state.caseInfo.caseId} (${state.trials.length} trials).`);
+      } catch (err) {
+        showToast(`Import failed: ${err.message}`);
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (runtime.activeTab !== 'mapping') return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (runtime.stimRunning) stopStimulation(false);
+      else startStimulation();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      advanceStimulus(1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      advanceStimulus(-1);
+    } else {
+      const keyMap = {
+        '1': 'normal',
+        '2': 'speech_arrest',
+        '3': 'anomia',
+        '4': 'semantic',
+        '5': 'phonemic',
+        '6': 'dysarthria',
+        '7': 'motor',
+        '8': 'bilingual',
+        '9': 'neglect',
+        '0': 'cognitive'
+      };
+      if (keyMap[e.key]) {
+        e.preventDefault();
+        logOutcome(keyMap[e.key]);
+      }
+    }
+  });
+}
+
+/* ==================== PWA SERVICE WORKER & INSTALL ==================== */
+function initPwa() {
+  const pill = document.getElementById('offline-pill');
+  const updateOnline = () => {
+    pill.textContent = navigator.onLine ? '● Offline-Ready / Zero-PHI' : '● Offline Mode Active';
+  };
+  window.addEventListener('online', updateOnline);
+  window.addEventListener('offline', updateOnline);
+  updateOnline();
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    runtime.deferredInstallPrompt = e;
+    const btn = document.getElementById('btn-install-pwa');
+    btn.classList.remove('hidden');
+    btn.addEventListener('click', async () => {
+      if (!runtime.deferredInstallPrompt) return;
+      runtime.deferredInstallPrompt.prompt();
+      await runtime.deferredInstallPrompt.userChoice;
+      runtime.deferredInstallPrompt = null;
+      btn.classList.add('hidden');
+    }, { once: true });
+  });
+}
+
+/* ==================== BOOTSTRAP ==================== */
+initSetupControls();
+rebuildActiveDeck(false);
+renderBaselineGrid();
+renderProtocolAdvisor();
+renderPatientStage();
+renderTagControls();
+renderRecentTrials();
+renderCorticalMap();
+renderBiopsyList();
+renderReferencesTab();
+document.getElementById('bio-vial-id').value = nextVialId();
+bindGlobalEvents();
+initPwa();

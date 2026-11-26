@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="OpenAwakeMap icon">
+  <rect width="128" height="128" rx="24" fill="#0b111b"/>
+  <path d="M35 88c-12-4-19-16-17-30 2-15 14-27 30-31 15-4 33-2 45 7 12 9 18 24 14 38-3 11-12 18-23 19-6 1-11 4-15 9-4 5-12 6-18 2-5-3-9-11-16-14z" fill="#18273d" stroke="#38bdf8" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M56 31c-4 14-2 27 5 39m-15-19c16-4 32-2 45 7m-41 16c11-3 21-2 31 3" fill="none" stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="48" cy="54" r="9" fill="#ef4444" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="77" cy="48" r="8" fill="#22c55e" stroke="#ffffff" stroke-width="2.5"/>
+  <circle cx="72" cy="74" r="8" fill="#f59e0b" stroke="#ffffff" stroke-width="2.5"/>
+</svg>

@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#fdfcf8" />
+  <title>OpenAwakeMap — Patient Display (Synced)</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #fdfcf8;
+      color: #0f172a;
+      user-select: none;
+    }
+    body.stage-dark {
+      background: #0b111b;
+      color: #f8fafc;
+    }
+    .patient-shell {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border: 14px solid #0284c7;
+      transition: border-color 0.2s ease, background 0.2s ease;
+      position: relative;
+      padding: 24px;
+    }
+    .patient-shell.lang-l2 { border-color: #d97706; }
+    .patient-shell.stim-active { box-shadow: inset 0 0 0 8px rgba(239, 68, 68, 0.35); }
+
+    .top-pill {
+      position: absolute;
+      top: 18px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      font-size: 1.1rem;
+      font-weight: 800;
+      padding: 8px 18px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      color: #fff;
+      background: #0284c7;
+    }
+    .badge.l2 { background: #d97706; }
+    .fullscreen-btn {
+      background: rgba(15, 23, 42, 0.08);
+      border: 1px solid rgba(15, 23, 42, 0.2);
+      color: inherit;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    body.stage-dark .fullscreen-btn {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .stim-wrap {
+      width: min(86vw, 860px);
+      height: min(74vh, 660px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+    }
+    .stim-wrap > svg {
+      width: min(68vh, 68vw);
+      height: min(68vh, 68vw);
+    }
+
+    .semantic-layout {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      width: min(86vw, 760px);
+    }
+    .semantic-target {
+      width: 230px;
+      height: 230px;
+      border: 5px solid #0f172a;
+      border-radius: 24px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.95);
+    }
+    .semantic-choices {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      width: 100%;
+      max-width: 560px;
+    }
+    .semantic-choice {
+      border: 4px dashed #64748b;
+      border-radius: 24px;
+      padding: 16px;
+      height: 210px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.95);
+    }
+    .semantic-choice svg, .semantic-target svg { width: 100%; height: 100%; }
+
+    .dual-layout {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 48px;
+      width: 90vw;
+    }
+    .motor-cue {
+      width: 230px;
+      height: 230px;
+      border-radius: 50%;
+      background: #e0f2fe;
+      border: 8px solid #0284c7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: handPulse 1.2s ease-in-out infinite;
+    }
+    @keyframes handPulse {
+      0%, 100% { transform: scale(0.92); background: #e0f2fe; }
+      50% { transform: scale(1.06); background: #bae6fd; }
+    }
+    .motor-emoji { font-size: 6rem; line-height: 1; }
+
+    /* Line Bisection Patient Canvas */
+    .bisect-stage {
+      width: 100%;
+      height: 280px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .bisect-line {
+      height: 16px;
+      background: #111827;
+      border-radius: 8px;
+      position: relative;
+    }
+    body.stage-dark .bisect-line { background: #f8fafc; }
+    .bisect-mark {
+      position: absolute;
+      top: -28px;
+      width: 8px;
+      height: 72px;
+      background: #ef4444;
+      border-radius: 4px;
+      transform: translateX(-50%);
+    }
+
+    /* Executive Flanker & Go/No-Go */
+    .flanker-row {
+      display: flex;
+      gap: 18px;
+      font-size: clamp(3.5rem, 11vw, 7rem);
+      font-weight: 900;
+      align-items: center;
+    }
+    .flanker-center {
+      color: #0284c7;
+      transform: scale(1.15);
+    }
+    .nogo-stop {
+      width: 260px;
+      height: 260px;
+      background: #dc2626;
+      color: #ffffff;
+      clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 5.5rem;
+      font-weight: 900;
+    }
+    .go-circle {
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: #16a34a;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 5.5rem;
+      font-weight: 900;
+    }
+
+    /* Calculation & Phonology */
+    .big-prompt {
+      font-size: clamp(2.8rem, 7vw, 5.2rem);
+      font-weight: 900;
+      text-align: center;
+      letter-spacing: 0.04em;
+    }
+    .audio-icon-big { font-size: 7rem; }
+
+    .waiting-msg {
+      text-align: center;
+      opacity: 0.65;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="patient-shell" class="patient-shell">
+    <div class="top-pill">
+      <span id="lang-pill" class="badge">L1</span>
+      <button id="btn-fs" class="fullscreen-btn">⛶ Fullscreen</button>
+    </div>
+    <div id="stage" class="stim-wrap">
+      <div class="waiting-msg">Connected to OpenAwakeMap Console.<br/>Waiting for live stimulus...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { getStimulusById, SEMANTIC_TRIPLETS, LANGUAGES } from './js/stimuli.js';
+    import {
+      ACTION_ITEMS,
+      LINE_BISECTION_TRIALS,
+      EMOTION_ITEMS,
+      EXECUTIVE_TRIALS,
+      CALCULATION_TRIALS
+    } from './js/dulip-cognitive.js';
+
+    const shell = document.getElementById('patient-shell');
+    const stage = document.getElementById('stage');
+    const langPill = document.getElementById('lang-pill');
+    const fsBtn = document.getElementById('btn-fs');
+
+    fsBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    });
+
+    function renderPayload(msg) {
+      if (!msg) return;
+      document.body.classList.toggle('stage-dark', msg.stageTheme === 'dark');
+      const isL2 = msg.activeLangSlot === 'l2';
+      shell.classList.toggle('lang-l2', isL2);
+      shell.classList.toggle('stim-active', Boolean(msg.stimActive));
+
+      const langInfo = LANGUAGES[msg.languageCode] || LANGUAGES.en;
+      langPill.className = `badge ${isL2 ? 'l2' : ''}`;
+      langPill.textContent = msg.taskMode === 'bilingual'
+        ? `${isL2 ? 'L2' : 'L1'} • ${langInfo.native}`
+        : `${langInfo.native}`;
+
+      if (msg.taskMode === 'semantic') {
+        const trip = SEMANTIC_TRIPLETS[msg.semanticIndex % SEMANTIC_TRIPLETS.length];
+        const target = getStimulusById(trip.target);
+        const leftItem = getStimulusById(msg.semanticFlipped ? trip.distractor : trip.correct);
+        const rightItem = getStimulusById(msg.semanticFlipped ? trip.correct : trip.distractor);
+        stage.innerHTML = `
+          <div class="semantic-layout">
+            <div class="semantic-target">${target.svg}</div>
+            <div class="semantic-choices">
+              <div class="semantic-choice">${leftItem.svg}</div>
+              <div class="semantic-choice">${rightItem.svg}</div>
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (msg.taskMode === 'action') {
+        const act = ACTION_ITEMS[msg.actionIndex % ACTION_ITEMS.length];
+        stage.innerHTML = act.svg;
+        return;
+      }
+
+      if (msg.taskMode === 'phonology') {
+        stage.innerHTML = `<div class="audio-icon-big" aria-label="Listen and repeat">👂 🗣️</div>`;
+        return;
+      }
+
+      if (msg.taskMode === 'bisection') {
+        const lb = LINE_BISECTION_TRIALS[msg.bisectionIndex % LINE_BISECTION_TRIALS.length];
+        const markHtml = typeof msg.bisectionMarkPct === 'number'
+          ? `<div class="bisect-mark" style="left:${msg.bisectionMarkPct}%"></div>`
+          : '';
+        stage.innerHTML = `
+          <div class="bisect-stage">
+            <div class="bisect-line" style="width:${lb.widthPct}%;transform:translateX(${lb.offsetPct}%)">
+              ${markHtml}
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (msg.taskMode === 'emotion') {
+        const emo = EMOTION_ITEMS[msg.emotionIndex % EMOTION_ITEMS.length];
+        stage.innerHTML = emo.svg;
+        return;
+      }
+
+      if (msg.taskMode === 'executive') {
+        const ex = EXECUTIVE_TRIALS[msg.executiveIndex % EXECUTIVE_TRIALS.length];
+        if (ex.kind === 'nogo') {
+          stage.innerHTML = `<div class="nogo-stop" aria-label="Stop Do Not Tap">✋</div>`;
+        } else if (ex.kind === 'go') {
+          stage.innerHTML = `<div class="go-circle" aria-label="Go">✓</div>`;
+        } else {
+          stage.innerHTML = `<div class="flanker-row">${ex.arrows.map((a, idx) => `<span class="${idx === 2 ? 'flanker-center' : ''}">${a}</span>`).join('')}</div>`;
+        }
+        return;
+      }
+
+      if (msg.taskMode === 'calculation') {
+        const calc = CALCULATION_TRIALS[msg.calculationIndex % CALCULATION_TRIALS.length];
+        stage.innerHTML = `<div class="big-prompt">${calc.prompt}</div>`;
+        return;
+      }
+
+      const item = getStimulusById(msg.stimulusId);
+      if (msg.taskMode === 'dual') {
+        stage.innerHTML = `
+          <div class="dual-layout">
+            <div class="motor-cue" aria-label="Rhythmic contralateral hand movement">
+              <div class="motor-emoji">✊</div>
+            </div>
+            <div style="width:min(54vh,46vw);height:min(54vh,46vw);">${item.svg}</div>
+          </div>`;
+        return;
+      }
+
+      stage.innerHTML = item.svg;
+    }
+
+    if ('BroadcastChannel' in window) {
+      const channel = new BroadcastChannel('open-awake-map-sync');
+      channel.onmessage = (e) => renderPayload(e.data);
+      channel.postMessage({ type: 'patient_ready' });
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'open_awake_map_live_sync' && e.newValue) {
+        try { renderPayload(JSON.parse(e.newValue)); } catch {}
+      }
+    });
+
+    try {
+      const initial = localStorage.getItem('open_awake_map_live_sync');
+      if (initial) renderPayload(JSON.parse(initial));
+    } catch {}
+  </script>
+</body>
+</html>
