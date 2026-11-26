@@ -250,6 +250,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-items: end;
 }
 
 .field {
@@ -268,13 +269,16 @@ html, body {
   width: 100%;
   min-width: 0;
   max-width: 100%;
+  height: 40px;
   background: #0d1523;
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 9px 10px;
-  font-size: 0.88rem;
+  padding: 8px 10px;
+  font-size: 0.86rem;
   font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 .field input:focus, .field select:focus {

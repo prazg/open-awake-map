@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.0.1';
+const CACHE_NAME = 'open-awake-map-v2.0.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,21 +29,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+/**
+ * Network-First with Offline Cache Fallback:
+ * - Online: always fetches latest deployed CSS/JS/HTML and refreshes the offline cache.
+ * - Offline / air-gapped OR: falls back cleanly to the precached PWA assets.
+ */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
+
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request)
-        .then((response) => {
-          if (!response || response.status !== 200 || response.type !== 'basic') {
-            return response;
-          }
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-          return response;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
+      )
   );
 });
