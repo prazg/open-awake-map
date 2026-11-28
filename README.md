@@ -1,6 +1,6 @@
 # OpenAwakeMap
 
-**Offline-first, multilingual DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for South Asia and low-resource neurosurgery.**
+**Offline-first, multilingual DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for neurosurgery.**
 
 OpenAwakeMap turns any standard tablet or laptop into an operating-room cortical stimulation console—**with zero servers, zero recurring hosting cost, zero external CDNs, and zero Protected Health Information (PHI) ever leaving the device**.
 
@@ -66,9 +66,5 @@ All citations are also embedded offline inside Tab **5. Protocols & Refs** (`js/
 16. **AOSNP-ADAPTR Resource-Restrained Neuropathology:** Buckland ME, Sarkar C, Santosh V, et al. *Announcing the AOSNP-ADAPTR guidelines.* **Brain Pathology** (2024);34(2):e13201. [PMID: 37574221](https://pubmed.ncbi.nlm.nih.gov/37574221/)
 
 ---
-
-## Deploying to GitHub Pages (Free Forever)
-
-1. Push this directory to your GitHub repository's `main` branch.
-2. Enable **Settings → Pages → Source: GitHub Actions** (uses `.github/workflows/pages.yml`).
-3. Open on an OR tablet/laptop once to precache offline via `sw.js`.
+Created and maintained by Prajwal Ghimire
+CopyRight @Prajwal Ghimire
