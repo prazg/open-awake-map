@@ -509,6 +509,9 @@ function renderPatientStage() {
   cueBar.classList.toggle('hidden', !state.settings.showExaminerCue);
   caption.classList.add('hidden');
   cueBadge.textContent = 'EXAMINER EXPECTED ANSWER';
+  const dir = langMeta.rtl ? 'rtl' : 'ltr';
+  cueWord.setAttribute('dir', dir);
+  caption.setAttribute('dir', dir);
 
   // --- DuLIP Action / Verb Naming & Syntax ---
   if (runtime.taskMode === 'action') {

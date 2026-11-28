@@ -9,6 +9,8 @@
  *   6. Working Memory & Calculation (Parietal / Angular Gyrus — de Zwart et al., 2024)
  */
 
+import { STANDARD_LEXICONS, SUPPLEMENTAL_EMOTIONS } from './languages-standard.js';
+
 /* ==================== 1. DuLIP ACTION / VERB NAMING & SYNTAX ==================== */
 export const ACTION_ITEMS = [
   {
@@ -546,6 +548,28 @@ export const CALCULATION_TRIALS = [
   { id: 'calc-7', prompt: 'Reverse:  9 — 3 — 6', answer: '6 — 3 — 9', dotsA: 0, dotsB: 0, op: 'rev', note: 'Backward Digit Span (3 digits)' },
   { id: 'calc-8', prompt: 'Reverse:  5 — 1 — 8 — 3', answer: '3 — 8 — 1 — 5', dotsA: 0, dotsB: 0, op: 'rev', note: 'High-load Backward Span (4 digits)' }
 ];
+
+// Merge all 26 standard global languages + supplemental South Asian/Himalayan emotion labels
+for (const act of ACTION_ITEMS) {
+  for (const [langCode, lex] of Object.entries(STANDARD_LEXICONS)) {
+    if (lex.actions && lex.actions[act.id]) {
+      act.labels[langCode] = lex.actions[act.id];
+    }
+  }
+}
+
+for (const emo of EMOTION_ITEMS) {
+  for (const [langCode, lex] of Object.entries(STANDARD_LEXICONS)) {
+    if (lex.emotions && lex.emotions[emo.id]) {
+      emo.labels[langCode] = lex.emotions[emo.id];
+    }
+  }
+  for (const [langCode, map] of Object.entries(SUPPLEMENTAL_EMOTIONS)) {
+    if (map[emo.id]) {
+      emo.labels[langCode] = map[emo.id];
+    }
+  }
+}
 
 export function getActionLabel(item, langCode) {
   return item.labels[langCode] || item.labels.en;

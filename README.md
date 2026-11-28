@@ -6,16 +6,18 @@ OpenAwakeMap turns any standard tablet or laptop into an operating-room cortical
 
 ---
 
-## Expanded Multilingual Remit (26 Languages)
+## Expanded Global & Regional Multilingual Remit (52 Languages)
 
-Designed specifically for the linguistic diversity of **Nepal, India, Pakistan, Sri Lanka, Bangladesh, and global LMICs**:
+Designed for **worldwide awake craniotomy centers** as well as deep regional coverage across **Nepal, India, Pakistan, Sri Lanka, Bangladesh, Africa, East/Southeast Asia, Europe, and Latin America** (`1,976` verified object, DuLIP action/verb, and facial emotion labels):
 
+* **Europe & Americas — Standard & DuLIP Languages (16):** `English`, `Dutch (Nederlands — DuLIP origin)`, `German`, `French`, `Spanish`, `Portuguese`, `Italian`, `Russian`, `Polish`, `Ukrainian`, `Turkish`, `Romanian`, `Greek`, `Swedish`, `Czech`, `Hungarian`
 * **Nepal & Himalayan Languages (6):** `Nepali (नेपाली)`, `Newari / Nepal Bhasa (नेपाल भाषा)`, `Gurung / Tamu Kyi (तमु क्यी)`, `Sherpa (शर्वा / ཤར་པ)`, `Limbu / Yakthung (याक्थुङ पान)`, `Rai / Bantawa Kiranti (बान्तावा राई)`
 * **India (8 + Bangla/Urdu/Nepali):** `Hindi (हिन्दी)`, `Punjabi (ਪੰਜਾਬੀ / پنجابی)`, `Marathi (मराठी)`, `Gujarati (ગુજરાતી)`, `Tamil (தமிழ்)`, `Telugu (తెలుగు)`, `Kannada (ಕನ್ನಡ)`, `Malayalam (മലയാളം)`
-* **Pakistan, Sri Lanka & Bangladesh:** `Bangla / Bengali (বাংলা)`, `Urdu (اردو)`, `Sinhala (සිංහල)`, `Pashto (پښتو)`, `Sindhi (سنڌي)` (plus `Punjabi` & `Tamil`)
-* **Global LMIC & Bridge Languages:** `English`, `Swahili`, `Yoruba`, `French`, `Spanish`, `Portuguese`, `Arabic`
+* **Pakistan, Sri Lanka & Bangladesh (5 + Punjabi/Tamil):** `Bangla / Bengali (বাংলা)`, `Urdu (اردو)`, `Sinhala (සිංහල)`, `Pashto (پښتو)`, `Sindhi (سنڌي)`
+* **East & Southeast Asia (9):** `Mandarin Chinese (中文)`, `Cantonese (粵語)`, `Japanese (日本語)`, `Korean (한국어)`, `Vietnamese (Tiếng Việt)`, `Thai (ภาษาไทย)`, `Indonesian / Malay (Bahasa Indonesia / Melayu)`, `Filipino / Tagalog`, `Burmese (မြန်မာဘာသာ)`
+* **Middle East & Africa (8):** `Arabic (العربية)`, `Persian / Farsi / Dari (فارسی)`, `Hebrew (עברית)`, `Swahili (Kiswahili)`, `Amharic (አማርኛ)`, `Hausa`, `Yoruba (Yorùbá)`, `Zulu (isiZulu)`
 
-> **Pre-Op Dialect Verification:** Because regional and indigenous Himalayan languages (e.g., Kathmandu vs. Bhaktapur Newari, Gurung, Sherpa, Limbu, and 28+ Kiranti/Rai varieties) vary by valley and district, every baseline card includes an inline **✎ Edit Word** control to confirm exact local pronunciation with the patient/family pre-operatively, plus 1-click **Export Dialect Pack JSON** for community PRs.
+> **RTL & Pre-Op Dialect Support:** Right-to-left scripts (`Arabic`, `Urdu`, `Pashto`, `Sindhi`, `Persian`, `Hebrew`) render with automatic `dir="rtl"` alignment. For indigenous/regional languages with valley or district dialect variation, every baseline card includes an inline **✎ Edit Word** control to confirm exact local pronunciation with the patient/family pre-operatively, plus 1-click **Export Dialect Pack JSON** for community PRs.
 
 ---
 

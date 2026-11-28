@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.0.2';
+const CACHE_NAME = 'open-awake-map-v2.1.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   './assets/icon.svg',
   './js/app.js',
   './js/audio.js',
+  './js/languages-standard.js',
   './js/stimuli.js',
   './js/dulip-cognitive.js',
   './js/references.js',

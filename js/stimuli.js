@@ -12,14 +12,27 @@
  *  - 10 literacy-free visual Semantic Association triplets (DuLIP / IFOF ventral stream).
  */
 
+import {
+  STANDARD_LANGUAGES,
+  STANDARD_LEXICONS
+} from './languages-standard.js';
+
 export const LANGUAGE_GROUPS = [
+  { id: 'europe_americas', label: 'Europe & Americas (DuLIP / Standard Global)' },
   { id: 'nepal_himalaya', label: 'Nepal & Himalayan Languages' },
   { id: 'india', label: 'India — Regional & National Languages' },
   { id: 'pakistan_srilanka', label: 'Pakistan, Sri Lanka & Bangladesh' },
-  { id: 'global_lmic', label: 'Global LMIC & Clinical Bridge Languages' }
+  { id: 'east_se_asia', label: 'East & Southeast Asia' },
+  { id: 'mena_africa', label: 'Middle East & Africa' }
 ];
 
-export const LANGUAGES = {
+const BASE_LANGUAGES = {
+  // Europe & Americas core (merged with STANDARD_LANGUAGES below)
+  en:  { code: 'en',  group: 'europe_americas', name: 'English', native: 'English', region: 'Global Standard', carrier: 'This is a...', dialectReview: false },
+  fr:  { code: 'fr',  group: 'europe_americas', name: 'French', native: 'Français', region: 'Europe / Francophone Africa / Canada', carrier: "C'est un(e)...", dialectReview: false },
+  es:  { code: 'es',  group: 'europe_americas', name: 'Spanish', native: 'Español', region: 'Spain / Latin America', carrier: 'Esto es un(a)...', dialectReview: false },
+  pt:  { code: 'pt',  group: 'europe_americas', name: 'Portuguese', native: 'Português', region: 'Brazil / Portugal / Lusophone Africa', carrier: 'Isto é um(a)...', dialectReview: false },
+
   // Nepal & Himalayan
   ne:  { code: 'ne',  group: 'nepal_himalaya', name: 'Nepali', native: 'नेपाली', region: 'Nepal', carrier: 'यो ... हो (Yo ... ho)', dialectReview: false },
   new: { code: 'new', group: 'nepal_himalaya', name: 'Newari (Nepal Bhasa)', native: 'नेपाल भाषा', region: 'Nepal (Kathmandu Valley)', carrier: 'थ्व ... खः (Thwa ... khah)', dialectReview: true },
@@ -40,26 +53,32 @@ export const LANGUAGES = {
 
   // Pakistan, Sri Lanka & Bangladesh
   bn:  { code: 'bn',  group: 'pakistan_srilanka', name: 'Bangla (Bengali)', native: 'বাংলা', region: 'Bangladesh & India', carrier: 'এটি একটি ... (Eti ekti ...)', dialectReview: false },
-  ur:  { code: 'ur',  group: 'pakistan_srilanka', name: 'Urdu', native: 'اردو', region: 'Pakistan & India', carrier: 'یہ ایک ... ہے (Yeh ek ... hai)', dialectReview: false },
+  ur:  { code: 'ur',  group: 'pakistan_srilanka', name: 'Urdu', native: 'اردو', region: 'Pakistan & India', carrier: 'یہ ایک ... ہے (Yeh ek ... hai)', rtl: true, dialectReview: false },
   si:  { code: 'si',  group: 'pakistan_srilanka', name: 'Sinhala', native: 'සිංහල', region: 'Sri Lanka', carrier: 'මේ ... එකක් (Me ... ekak)', dialectReview: false },
-  ps:  { code: 'ps',  group: 'pakistan_srilanka', name: 'Pashto', native: 'پښتو', region: 'Pakistan / Afghanistan', carrier: 'دا یو ... دی (Daa yo ... day)', dialectReview: true },
-  sd:  { code: 'sd',  group: 'pakistan_srilanka', name: 'Sindhi', native: 'سنڌي', region: 'Pakistan (Sindh)', carrier: 'هي هڪ ... آهي (Hee hik ... aahe)', dialectReview: true },
+  ps:  { code: 'ps',  group: 'pakistan_srilanka', name: 'Pashto', native: 'پښتو', region: 'Pakistan / Afghanistan', carrier: 'دا یو ... دی (Daa yo ... day)', rtl: true, dialectReview: true },
+  sd:  { code: 'sd',  group: 'pakistan_srilanka', name: 'Sindhi', native: 'سنڌي', region: 'Pakistan (Sindh)', carrier: 'هي هڪ ... آهي (Hee hik ... aahe)', rtl: true, dialectReview: true },
 
-  // Global LMIC & Bridge
-  en:  { code: 'en',  group: 'global_lmic', name: 'English', native: 'English', region: 'Global Bridge', carrier: 'This is a...', dialectReview: false },
-  sw:  { code: 'sw',  group: 'global_lmic', name: 'Swahili', native: 'Kiswahili', region: 'East Africa', carrier: 'Hii ni...', dialectReview: false },
-  yo:  { code: 'yo',  group: 'global_lmic', name: 'Yoruba', native: 'Yorùbá', region: 'West Africa', carrier: 'Èyí ni...', dialectReview: false },
-  fr:  { code: 'fr',  group: 'global_lmic', name: 'French', native: 'Français', region: 'Francophone Africa', carrier: "C'est un(e)...", dialectReview: false },
-  es:  { code: 'es',  group: 'global_lmic', name: 'Spanish', native: 'Español', region: 'Latin America', carrier: 'Esto es un(a)...', dialectReview: false },
-  pt:  { code: 'pt',  group: 'global_lmic', name: 'Portuguese', native: 'Português', region: 'Brazil / Lusophone Africa', carrier: 'Isto é um(a)...', dialectReview: false },
-  ar:  { code: 'ar',  group: 'global_lmic', name: 'Arabic', native: 'العربية', region: 'MENA', carrier: 'هذا ... (Hadha ...)', dialectReview: false }
+  // Middle East & Africa core (merged with STANDARD_LANGUAGES below)
+  ar:  { code: 'ar',  group: 'mena_africa', name: 'Arabic', native: 'العربية', region: 'MENA', carrier: 'هذا ... (Hadha ...)', rtl: true, dialectReview: false },
+  sw:  { code: 'sw',  group: 'mena_africa', name: 'Swahili', native: 'Kiswahili', region: 'East Africa', carrier: 'Hii ni...', dialectReview: false },
+  yo:  { code: 'yo',  group: 'mena_africa', name: 'Yoruba', native: 'Yorùbá', region: 'West Africa', carrier: 'Èyí ni...', dialectReview: false }
+};
+
+export const LANGUAGES = {
+  ...BASE_LANGUAGES,
+  ...STANDARD_LANGUAGES
 };
 
 export const REGIONAL_PACKS = {
   all: {
     id: 'all',
-    name: 'Global LMIC Core (24 items)',
-    description: 'High-familiarity everyday objects across South Asia, Himalayas, Africa & Latin America.'
+    name: 'Global Core — All Objects (24 items)',
+    description: 'High-familiarity everyday objects across Europe, Americas, Asia & Africa.'
+  },
+  standard_global: {
+    id: 'standard_global',
+    name: 'Standard Universal / DuLIP Core (21 items)',
+    description: 'Cross-cultural everyday objects excluding region-specific items (jerrycan, lantern, mortar).'
   },
   south_asia: {
     id: 'south_asia',
@@ -1068,6 +1087,19 @@ export const SEMANTIC_TRIPLETS = [
   { id: 'sem-9', target: 'shoe', correct: 'hat', distractor: 'fish', rationale: 'Wearable clothing items' },
   { id: 'sem-10', target: 'knife', correct: 'pot', distractor: 'sun', rationale: 'Kitchen / cooking tools' }
 ];
+
+// Merge 26 standard global languages + standard_global pack membership into STIMULUS_ITEMS
+const NON_STANDARD_GLOBAL_IDS = new Set(['jerrycan', 'lantern', 'mortar']);
+for (const item of STIMULUS_ITEMS) {
+  if (!NON_STANDARD_GLOBAL_IDS.has(item.id) && !item.packs.includes('standard_global')) {
+    item.packs.push('standard_global');
+  }
+  for (const [langCode, lex] of Object.entries(STANDARD_LEXICONS)) {
+    if (lex.objects && lex.objects[item.id]) {
+      item.labels[langCode] = lex.objects[item.id];
+    }
+  }
+}
 
 export function getStimulusById(id) {
   return STIMULUS_ITEMS.find((item) => item.id === id) || STIMULUS_ITEMS[0];
