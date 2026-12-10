@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.1.0';
+const CACHE_NAME = 'open-awake-map-v2.2.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,8 @@ const CORE_ASSETS = [
   './styles.css',
   './manifest.webmanifest',
   './assets/icon.svg',
+  './assets/icon-192.png',
+  './assets/apple-touch-icon.png',
   './js/app.js',
   './js/audio.js',
   './js/languages-standard.js',
@@ -53,4 +55,10 @@ self.addEventListener('fetch', (event) => {
         caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
       )
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });

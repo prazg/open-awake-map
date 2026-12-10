@@ -2,6 +2,8 @@
 
 **Offline-first, multilingual DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for neurosurgery.**
 
+> **Live App:** [https://prazg.github.io/open-awake-map/](https://prazg.github.io/open-awake-map/) · **Observatory Hub:** [https://prazg.github.io/#neuro-suite](https://prazg.github.io/#neuro-suite)
+
 OpenAwakeMap turns any standard tablet or laptop into an operating-room cortical stimulation console—**with zero servers, zero recurring hosting cost, zero external CDNs, and zero Protected Health Information (PHI) ever leaving the device**.
 
 ---

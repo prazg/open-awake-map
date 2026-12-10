@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""Static, Accessibility, PWA, CSP & ES-Module Verification Gate for OpenAwakeMap."""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def check_js_balanced_syntax(source: str, label: str) -> list[str]:
+    errors: list[str] = []
+    stack: list[tuple[str, int, bool]] = []
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    closers = {")": "(", "]": "[", "}": "{"}
+    mode = "CODE"
+    template_lines: list[int] = []
+    prev_sig = "("
+    i, n, line = 0, len(source), 1
+
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+        if mode == "TEMPLATE":
+            if ch == "\n":
+                line += 1
+                i += 1
+                continue
+            if ch == "\\":
+                if nxt == "\n":
+                    line += 1
+                i += 2
+                continue
+            if ch == "`":
+                template_lines.pop()
+                mode = "CODE"
+                prev_sig = "`"
+                i += 1
+                continue
+            if ch == "$" and nxt == "{":
+                stack.append(("{", line, True))
+                mode = "CODE"
+                prev_sig = "{"
+                i += 2
+                continue
+            i += 1
+            continue
+
+        if ch == "\n":
+            line += 1
+            i += 1
+            continue
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if ch == "/" and nxt == "*":
+            i += 2
+            while i + 1 < n and not (source[i] == "*" and source[i + 1] == "/"):
+                if source[i] == "\n":
+                    line += 1
+                i += 1
+            i += 2
+            continue
+        if ch in {"'", '"'}:
+            quote = ch
+            start_line = line
+            i += 1
+            while i < n and source[i] != quote:
+                if source[i] == "\\":
+                    i += 2
+                    continue
+                if source[i] == "\n":
+                    errors.append(f"{label}: Unterminated {quote} string at line {start_line}")
+                    break
+                i += 1
+            prev_sig = quote
+            i += 1
+            continue
+        if ch == "`":
+            template_lines.append(line)
+            mode = "TEMPLATE"
+            i += 1
+            continue
+        if ch == "/" and prev_sig in {"(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";"}:
+            start_line = line
+            i += 1
+            in_cc = False
+            while i < n:
+                rc = source[i]
+                if rc == "\\":
+                    i += 2
+                    continue
+                if rc == "[":
+                    in_cc = True
+                elif rc == "]":
+                    in_cc = False
+                elif rc == "/" and not in_cc:
+                    i += 1
+                    while i < n and source[i].isalpha():
+                        i += 1
+                    break
+                elif rc == "\n":
+                    errors.append(f"{label}: Unterminated regex literal at line {start_line}")
+                    break
+                i += 1
+            prev_sig = "/"
+            continue
+        if ch in pairs:
+            stack.append((ch, line, False))
+            prev_sig = ch
+        elif ch in closers:
+            if not stack:
+                errors.append(f"{label}: Unexpected '{ch}' at line {line}")
+            else:
+                open_ch, open_line, resumes = stack.pop()
+                if open_ch != closers[ch]:
+                    errors.append(f"{label}: Mismatched '{ch}' at line {line} for '{open_ch}' opened at line {open_line}")
+                elif resumes:
+                    mode = "TEMPLATE"
+            prev_sig = ch
+        else:
+            prev_sig = ch
+        i += 1
+
+    if template_lines:
+        errors.append(f"{label}: Unterminated template literal starting at line {template_lines[-1]}")
+    for open_ch, open_line, _ in stack:
+        errors.append(f"{label}: Unclosed '{open_ch}' from line {open_line}")
+    return errors
+
+
+def main() -> int:
+    passed = 0
+    failures: list[str] = []
+
+    def check(cond: bool, ok: str, fail: str) -> None:
+        nonlocal passed
+        if cond:
+            passed += 1
+            print(f"  [PASS] {ok}")
+        else:
+            failures.append(fail)
+            print(f"  [FAIL] {fail}")
+
+    required = [
+        "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
+        "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
+        "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
+        "js/export.js", "js/references.js", "js/stimuli.js", "LICENSE", "README.md",
+    ]
+    missing = [p for p in required if not (ROOT / p).is_file()]
+    check(not missing, f"All {len(required)} required PWA & JS files present", f"Missing files: {missing}")
+
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    css = (ROOT / "styles.css").read_text(encoding="utf-8")
+    mf = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
+    sw = (ROOT / "sw.js").read_text(encoding="utf-8")
+
+    check("Content-Security-Policy" in html, "Strict CSP meta header present in index.html", "Missing CSP in index.html")
+    check("apple-touch-icon.png" in html, "iOS apple-touch-icon linked in index.html", "Missing apple-touch-icon in index.html")
+    check("prazg.github.io/#neuro-suite" in html, "Observatory hub cross-link present in index.html", "Missing Observatory cross-link")
+    check('id="input-trial-note"' in html and 'aria-label="Optional stimulation trial note"' in html, "Trial note input has accessible aria-label", "Missing aria-label on #input-trial-note")
+    check(":focus-visible" in css and "prefers-reduced-motion" in css, "CSS includes :focus-visible & prefers-reduced-motion", "Missing :focus-visible or prefers-reduced-motion in styles.css")
+    check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", html, re.I), "Zero external CDN scripts or fonts in index.html", "External CDN found in index.html")
+
+    icon_srcs = [ic.get("src") for ic in mf.get("icons", [])]
+    check("./assets/icon-192.png" in icon_srcs and "./assets/icon-512.png" in icon_srcs, "Manifest includes 192x192 & 512x512 PNG icons", f"Missing PNG icons in manifest: {icon_srcs}")
+    sw_assets = re.findall(r"['\"](\./[^'\"]*)['\"]", sw)
+    missing_sw = [a for a in sw_assets if a != "./" and not (ROOT / a.lstrip("./")).is_file()]
+    check(not missing_sw and "./assets/icon-192.png" in sw_assets, f"sw.js precaches {len(sw_assets)} existing assets including PNG icons", f"Missing sw assets: {missing_sw}")
+
+    js_files = sorted((ROOT / "js").glob("*.js"))
+    js_errs = []
+    for jf in js_files:
+        js_errs.extend(check_js_balanced_syntax(jf.read_text(encoding="utf-8"), jf.name))
+    check(not js_errs, f"All {len(js_files)} JS modules pass balanced syntax checks", f"JS syntax errors: {js_errs}")
+
+    if failures:
+        print(f"VERIFICATION FAILED: {len(failures)} failed, {passed} passed.")
+        return 1
+    print(f"VERIFICATION PASSED: 100% ({passed}/{passed} checks succeeded).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

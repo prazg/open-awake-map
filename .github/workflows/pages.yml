@@ -19,7 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Run OpenAwakeMap verification gate
+        run: python tests/verify_open_awake_map.py
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

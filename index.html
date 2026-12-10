@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#0b111b" />
   <meta name="description" content="Offline-first 52-language DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for global and low-resource neurosurgery." />
   <title>OpenAwakeMap — Offline 52-Language DuLIP &amp; Cognitive Awake Craniotomy Mapping</title>
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="stylesheet" href="./styles.css?v=2.1.0" />
 </head>
@@ -29,6 +31,7 @@
     </nav>
 
     <div class="topbar-actions">
+      <a href="https://prazg.github.io/#neuro-suite" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline" title="Return to Central Open-Science &amp; Clinical AI Observatory">Observatory ↗</a>
       <span id="offline-pill" class="status-pill" title="Runs 100% locally in browser with zero cloud uploads">● Local / Zero-PHI</span>
       <button id="btn-install-pwa" class="btn btn-sm btn-outline hidden">Install PWA</button>
       <button id="btn-dual-screen" class="btn btn-sm btn-outline" title="Open clean full-screen patient stimulus display in a second window or external screen">Dual Screen ↗</button>
@@ -280,7 +283,7 @@
           <div class="control-card outcome-card">
             <div class="outcome-head">
               <span class="section-label">1-TAP OUTCOME LOGGER (KEYS 1–9, 0)</span>
-              <input type="text" id="input-trial-note" class="input-note" placeholder="Optional note (e.g., +16% right dev, delayed 2s)..." />
+              <input type="text" id="input-trial-note" class="input-note" aria-label="Optional stimulation trial note" placeholder="Optional note (e.g., +16% right dev, delayed 2s)..." />
             </div>
 
             <div class="outcome-grid">
