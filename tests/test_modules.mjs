@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STIMULUS_ITEMS, getStimulusById, renderStimulusVisual, getStimulusProvenance } from '../js/stimuli.js';
 import { ACTION_ITEMS, EMOTION_ITEMS } from '../js/dulip-cognitive.js';
+import {
+  FS_DK_PARCEL_META,
+  getFreeSurferSurface,
+  formatFreeSurferLabel,
+  getFreeSurferParcelMeta
+} from '../js/freesurfer-dk-atlas.js';
 
 test('matched objects and actions carry verified standardAsset metadata', () => {
   const mmIds = ['bicycle', 'bucket', 'cup', 'fish', 'hat', 'key', 'knife', 'sun', 'tree', 'umbrella'];
@@ -76,4 +82,56 @@ test('getStimulusProvenance returns accurate examiner strip badges', () => {
   const pBikeVec = getStimulusProvenance(getStimulusById('bicycle'), 'vector');
   assert.equal(pBikeVec.isStandardized, false);
   assert.equal(pBikeVec.shortCode, 'VEC');
+});
+
+test('FreeSurfer DK atlas exports calibrated left & right lateral and medial surfaces', () => {
+  assert.ok(Object.keys(FS_DK_PARCEL_META).length >= 30);
+  for (const hemi of ['left', 'right']) {
+    for (const surface of ['lateral', 'medial']) {
+      const surf = getFreeSurferSurface(hemi, surface);
+      assert.ok(surf.outlinePath.startsWith('M '), `${hemi}/${surface} outlinePath`);
+      assert.ok(surf.parcels.length >= 14, `${hemi}/${surface} has ${surf.parcels.length} parcels`);
+      const prefix = hemi === 'right' ? 'rh-' : 'lh-';
+      for (const p of surf.parcels) {
+        assert.ok(p.fsLabel.startsWith(prefix), `parcel ${p.fsLabel} starts with ${prefix}`);
+        assert.ok(p.centroid.x >= 55 && p.centroid.x <= 585, `${p.fsLabel} x=${p.centroid.x} in viewBox`);
+        assert.ok(p.centroid.y >= 42 && p.centroid.y <= 368, `${p.fsLabel} y=${p.centroid.y} in viewBox`);
+        const meta = getFreeSurferParcelMeta(p.id);
+        assert.ok(meta, `metadata exists for ${p.id}`);
+        assert.ok(Array.isArray(meta.aliases) && meta.aliases.length > 0, `aliases exist for ${p.id}`);
+      }
+    }
+  }
+});
+
+test('FreeSurfer lateral & medial anterior/posterior orientation matches anatomical truth', () => {
+  const lhLat = getFreeSurferSurface('left', 'lateral');
+  const lhFrontal = lhLat.parcels.find((p) => p.id === 'rostralmiddlefrontal');
+  const lhOcc = lhLat.parcels.find((p) => p.id === 'lateraloccipital');
+  assert.equal(lhLat.leftMarginLabel, 'ANTERIOR');
+  assert.equal(lhLat.rightMarginLabel, 'POSTERIOR');
+  assert.ok(lhFrontal.centroid.x < lhOcc.centroid.x, 'LH lateral: frontal left of occipital');
+
+  const rhLat = getFreeSurferSurface('right', 'lateral');
+  const rhFrontal = rhLat.parcels.find((p) => p.id === 'rostralmiddlefrontal');
+  const rhOcc = rhLat.parcels.find((p) => p.id === 'lateraloccipital');
+  assert.equal(rhLat.leftMarginLabel, 'POSTERIOR');
+  assert.equal(rhLat.rightMarginLabel, 'ANTERIOR');
+  assert.ok(rhFrontal.centroid.x > rhOcc.centroid.x, 'RH lateral: frontal right of occipital');
+
+  for (const hemi of ['left', 'right']) {
+    const med = getFreeSurferSurface(hemi, 'medial');
+    const medFrontal = med.parcels.find((p) => p.id === 'medialorbitofrontal');
+    const cuneus = med.parcels.find((p) => p.id === 'cuneus');
+    assert.ok(med.parcels.some((p) => p.id === 'paracentral'), `${hemi} medial includes paracentral`);
+    assert.ok(med.parcels.some((p) => p.id === 'precuneus'), `${hemi} medial includes precuneus`);
+    assert.ok(med.parcels.some((p) => p.id === 'superiorfrontal'), `${hemi} medial includes superiorfrontal (SMA)`);
+    if (med.leftMarginLabel === 'ANTERIOR') {
+      assert.ok(medFrontal.centroid.x < cuneus.centroid.x, `${hemi} medial anterior-left check`);
+    } else {
+      assert.ok(medFrontal.centroid.x > cuneus.centroid.x, `${hemi} medial anterior-right check`);
+    }
+  }
+  assert.equal(formatFreeSurferLabel('right', 'parsopercularis'), 'rh-parsopercularis');
+  assert.equal(formatFreeSurferLabel('left', 'paracentral'), 'lh-paracentral');
 });
