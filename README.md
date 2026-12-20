@@ -27,9 +27,9 @@ Designed for **worldwide awake craniotomy centers** as well as deep regional cov
 
 ### 1. DuLIP-Aligned Language & Motor Suite
 Aligned with the **Dutch Linguistic Intraoperative Protocol (DuLIP — De Witte et al., 2015, PMID 25526520)** across semantics, phonology, and syntax:
-* **Object / Picture Naming:** 24 custom high-contrast, literacy-free vector SVGs (avoiding Western Boston Naming bias) with pre-op baseline exclusion.
+* **Object / Picture Naming:** 24 literacy-free everyday items across 52 languages — featuring **20 verified open-access standardized drawings** from **MULTIMAP** (BCBL, BSD-3-Clause) and **MultiPic** (Duñabeitia et al., CC BY 4.0) with a live **`Standardized ↔ High-Contrast Vector`** toggle, retaining high-contrast vector SVGs for regional LMIC items without standardized equivalents (`jerrycan`, `mango`, `mortar`, `lantern`) and supporting pre-op baseline exclusion.
 * **Bilingual Code-Switching (`L1 ↔ L2`):** Alternating colored frame + pitch-distinct start tones to identify language-specific vs. shared hubs.
-* **DuLIP Action / Verb Naming & Syntactic Completion:** 8 high-contrast action illustrations with verb/sentence completion cues (`Left IFG / Broca / Fronto-striatal`).
+* **DuLIP Action / Verb Naming & Syntactic Completion:** 8 action stimuli (including verified **MULTIMAP** verb drawings for *Drinking*, *Eating*, and *Cutting*) with verb/sentence completion cues (`Left IFG / Broca / Fronto-striatal`).
 * **DuLIP Semantic Association (`IFOF`):** 10 literacy-free visual semantic triplets probing the ventral stream.
 * **DuLIP Phonological Repetition:** Structured syllable, pseudoword, and minimal-pair auditory repetition prompts (`STG / SMG / Arcuate / SLF III`).
 * **Motor + Language Dual-Tasking:** Pulsing hand-clench metronome paired with naming (`SMA / CST / SLF`).
@@ -43,8 +43,8 @@ Aligned with the **Dutch Linguistic Intraoperative Protocol (DuLIP — De Witte 
 ### 3. OR Safety, Cortical Tagging & Spatial Biopsy-to-Pathology Bridge
 * **4.0-Second Penfield 60 Hz Metronome (Offline Web Audio API)** with 1s/2s/3s ticks, 4.0s STOP double-tone, and an **⚡ Afterdischarge / Seizure** stopwatch + iced-saline prompt.
 * **10 One-Tap Outcome Buttons (`Keys 1–9, 0`)** + automatic **2-of-3 rule (`★ CONFIRMED ELOQUENT`)**.
-* **Interactive Left/Right Cortical Map + Spatial Biopsy Vial Logger** with **Unbuffered Formalin DNA QC warning** for downstream WHO CNS5 / AOSNP-ADAPTR neuropathology and Nanopore methylation.
-* **Dual-Screen Patient Display (`patient.html`)** synced offline via `BroadcastChannel` + **B&W Printable Chart Report**, **CSV**, **SVG**, and **JSON** exports.
+* **Interactive Dual-Mode Cortical Map (FreeSurfer Desikan-Killiany Lateral + Medial & Gyral Schematic) + Spatial Biopsy Vial Logger:** Live toggle between **FreeSurfer DK (`aparc`) Parcellation** (`Lateral`, `Medial`, or `Lat + Med` from MIT-licensed `ggseg` `fsaverage` polygons), the simplified **Schematic**, or **Side-by-Side** view — with auto-logged FreeSurfer ROI names (`lh-parsopercularis`, `lh-superiorfrontal`, `rh-supramarginal`, etc.), touch-safe **🔍 Inspect ROI** mode, mid-case wrong-side hemisphere-switch protection, and **Unbuffered Formalin DNA QC warning** for downstream WHO CNS5 / AOSNP-ADAPTR neuropathology and Nanopore methylation.
+* **Dual-Screen Patient Display (`patient.html`)** synced offline via `BroadcastChannel` (including artwork mode, with zero examiner text leakage) + **B&W Printable Chart Report**, **CSV** (with trailing `cortical_surface` & `freesurfer_parcel` columns), **SVG** (single or composite multi-panel), and **JSON** exports.
 
 ---
 
@@ -68,6 +68,12 @@ All citations are also embedded offline inside Tab **5. Protocols & Refs** (`js/
 14. **Limited-Resource Awake Glioma Mapping:** Benyaich Z, et al. *Awake Craniotomy with Functional Mapping for Glioma Resection in a Limited-Resource-Setting.* **World Neurosurgery** (2020);139:e200–e209. [PMID: 32311556](https://pubmed.ncbi.nlm.nih.gov/32311556/) | DOI: `10.1016/j.wneu.2020.04.039`
 15. **WHO CNS5 Taxonomy:** Louis DN, Perry A, Wesseling P, et al. *The 2021 WHO Classification of Tumors of the Central Nervous System: a summary.* **Neuro-Oncology** (2021);23(8):1231–1251. [PMID: 34185076](https://pubmed.ncbi.nlm.nih.gov/34185076/)
 16. **AOSNP-ADAPTR Resource-Restrained Neuropathology:** Buckland ME, Sarkar C, Santosh V, et al. *Announcing the AOSNP-ADAPTR guidelines.* **Brain Pathology** (2024);34(2):e13201. [PMID: 37574221](https://pubmed.ncbi.nlm.nih.gov/37574221/)
+17. **MultiPic Standardized Drawings (6 European Languages):** Duñabeitia JA, Crepaldi D, Meyer AS, et al. *MultiPic: A standardized set of 750 drawings with norms for six European languages.* **Q J Exp Psychol** (2018);71(4):808–816. [PMID: 28413936](https://pubmed.ncbi.nlm.nih.gov/28413936/) | DOI: `10.1080/17470218.2017.1310261`
+18. **MultiPic Global Multilingual Database:** Duñabeitia JA, Baciero A, Antoniou K, et al. *The Multilingual Picture Database.* **Scientific Data** (2022);9:431. [PMID: 35864115](https://pubmed.ncbi.nlm.nih.gov/35864115/) | DOI: `10.1038/s41597-022-01552-7`
+19. **FreeSurfer Desikan-Killiany Cortical Parcellation:** Desikan RS, Ségonne F, Fischl B, et al. *An automated labeling system for subdividing the human cerebral cortex on MRI scans into gyral based regions of interest.* **NeuroImage** (2006);31(3):968–980. [PMID: 16530430](https://pubmed.ncbi.nlm.nih.gov/16530430/) | DOI: `10.1016/j.neuroimage.2006.01.021`
+20. **`ggseg` 2D Cortical Atlas Geometry:** Mowinckel AM, Vidal-Piñeiro D. *Visualization of Brain Statistics With R Packages ggseg and ggseg3d.* **Adv Methods Pract Psychol Sci** (2020);3(4):466–483. DOI: `10.1177/2515245920928009`
+
+> **Third-Party Asset Licenses:** See [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) for full BSD 3-Clause (MULTIMAP / BCBL), CC BY 4.0 (MultiPic), and MIT (`ggseg` / `python-ggseg`) attribution notices.
 
 ---
 Created and maintained by Prajwal Ghimire

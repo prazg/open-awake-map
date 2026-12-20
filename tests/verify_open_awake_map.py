@@ -152,7 +152,8 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/references.js", "js/stimuli.js", "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
+        "js/export.js", "js/freesurfer-dk-atlas.js", "js/references.js", "js/stimuli.js",
+        "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
     ]
     missing = [p for p in required if not (ROOT / p).is_file()]
     check(not missing, f"All {len(required)} required PWA & JS files present", f"Missing files: {missing}")
@@ -231,12 +232,32 @@ def main() -> int:
     check(":focus-visible" in css and "prefers-reduced-motion" in css, "CSS includes :focus-visible & prefers-reduced-motion", "Missing :focus-visible or prefers-reduced-motion in styles.css")
     check(".stim-raster" in css and ".stage-dark .stim-raster" in css, "CSS defines .stim-raster and dark-stage matte framing", "Missing .stim-raster styling in styles.css")
     check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", html, re.I), "Zero external CDN scripts or fonts in index.html", "External CDN found in index.html")
+    check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", patient_html, re.I), "Zero external CDN scripts or fonts in patient.html", "External CDN found in patient.html")
 
     icon_srcs = [ic.get("src") for ic in mf.get("icons", [])]
     check("./assets/icon-192.png" in icon_srcs and "./assets/icon-512.png" in icon_srcs, "Manifest includes 192x192 & 512x512 PNG icons", f"Missing PNG icons in manifest: {icon_srcs}")
     sw_assets = re.findall(r"['\"](\./[^'\"]*)['\"]", sw)
     missing_sw = [a for a in sw_assets if a != "./" and not (ROOT / a.lstrip("./")).is_file()]
     check(not missing_sw and "./assets/icon-192.png" in sw_assets, f"sw.js precaches {len(sw_assets)} existing assets including PNG icons", f"Missing sw assets: {missing_sw}")
+
+    # Verify sw.js version bump, FreeSurfer atlas precache, and every referenced stimulus PNG precached
+    stim_js = (ROOT / "js" / "stimuli.js").read_text(encoding="utf-8")
+    dulip_js = (ROOT / "js" / "dulip-cognitive.js").read_text(encoding="utf-8")
+    referenced_stim = sorted(set(re.findall(r"\./assets/stimuli/[a-zA-Z0-9_/-]+\.png", stim_js + "\n" + dulip_js)))
+    missing_ref_files = [p for p in referenced_stim if not (ROOT / p.lstrip("./")).is_file()]
+    uncached_stim = [p for p in referenced_stim if p not in sw_assets]
+    check(
+        "open-awake-map-v2.3.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and not missing_ref_files and not uncached_stim,
+        f"sw.js v2.3.0 precaches FreeSurfer atlas & all {len(referenced_stim)} referenced standardized stimulus PNGs",
+        f"SW precache mismatch: v2.3.0={'open-awake-map-v2.3.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+    )
+
+    refs_js = (ROOT / "js" / "references.js").read_text(encoding="utf-8")
+    check(
+        all(tok in refs_js for tok in ("28413936", "35864115", "16530430", "10.1177/2515245920928009")),
+        "js/references.js includes verified MultiPic (2018/2022), Desikan-Killiany (2006) & ggseg (2020) citations",
+        "Missing verified MultiPic/Desikan-Killiany/ggseg references in js/references.js",
+    )
 
     js_files = sorted((ROOT / "js").glob("*.js"))
     js_errs = []

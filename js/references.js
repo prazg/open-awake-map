@@ -112,7 +112,38 @@ export const VERIFIED_REFERENCES = [
     citation: 'Gisbert-Muñoz S, Quiñones I, Amoruso L, Timofeeva P, Geng S, Boudelaa S, Pomposo I, Gil-Robles S, Carreiras M. MULTIMAP: Multilingual picture naming test for mapping eloquent areas during awake surgeries. Behavior Research Methods. 2021;53(2):918-927.',
     pmid: '32901346',
     doi: '10.3758/s13428-020-01467-4',
-    relevance: 'Cross-linguistic open-access paradigm incorporating both object (noun) and action (verb) naming standardized for multilingual awake craniotomy.'
+    relevance: 'Cross-linguistic open-access paradigm (BSD 3-Clause, BCBL) providing verified standardized object and action drawings used in OpenAwakeMap.'
+  },
+  {
+    id: 'multipic2018',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Duñabeitia JA, Crepaldi D, Meyer AS, New B, Pliatsikas C, Smolka E, Brysbaert M. MultiPic: A standardized set of 750 drawings with norms for six European languages. Quarterly Journal of Experimental Psychology. 2018;71(4):808-816.',
+    pmid: '28413936',
+    doi: '10.1080/17470218.2017.1310261',
+    relevance: 'Foundational psycholinguistic picture-naming database with cross-linguistic name agreement and familiarity norms.'
+  },
+  {
+    id: 'multipic2022',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Duñabeitia JA, Baciero A, Antoniou K, Antoniou M, Ataman E, Baus C, et al. The Multilingual Picture Database. Scientific Data. 2022;9:431.',
+    pmid: '35864115',
+    doi: '10.1038/s41597-022-01552-7',
+    relevance: 'Expanded CC BY 4.0 global multilingual norming release (32+ languages, Figshare DOI 10.6084/m9.figshare.19328939.v9) providing standardized everyday object drawings in OpenAwakeMap.'
+  },
+  {
+    id: 'desikan2006',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Desikan RS, Ségonne F, Fischl B, Quinn BT, Dickerson BC, Blacker D, Buckner RL, Dale AM, Maguire RP, Hyman BT, Albert MS, Killiany RJ. An automated labeling system for subdividing the human cerebral cortex on MRI scans into gyral based regions of interest. NeuroImage. 2006;31(3):968-980.',
+    pmid: '16530430',
+    doi: '10.1016/j.neuroimage.2006.01.021',
+    relevance: 'Canonical FreeSurfer Desikan-Killiany (aparc) gyral cortical parcellation powering OpenAwakeMap lateral and medial anatomical ROI tagging and exports.'
+  },
+  {
+    id: 'ggseg2020',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Mowinckel AM, Vidal-Piñeiro D. Visualization of Brain Statistics With R Packages ggseg and ggseg3d. Advances in Methods and Practices in Psychological Science. 2020;3(4):466-483.',
+    doi: '10.1177/2515245920928009',
+    relevance: 'Open-source MIT-licensed 2D fsaverage cortical parcellation polygon geometry (ggseg / python-ggseg) rendered offline in OpenAwakeMap.'
   },
   {
     id: 'pascual2023',
