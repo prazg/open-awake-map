@@ -107,8 +107,12 @@
 
           <div class="setup-toggles">
             <label class="toggle-row">
+              <input type="checkbox" id="chk-standardized-art" checked />
+              <span><strong>Standardized Clinical Artwork (MULTIMAP / MultiPic)</strong> (Uses verified open-access drawings for matched objects &amp; actions; uncheck for high-contrast vector SVGs)</span>
+            </label>
+            <label class="toggle-row">
               <input type="checkbox" id="chk-literacy-free" checked />
-              <span><strong>Literacy-Free Patient Stage</strong> (Hides all text on picture/action/emotion cards; displays only high-contrast vector illustrations)</span>
+              <span><strong>Literacy-Free Patient Stage</strong> (Hides all text on picture/action/emotion cards; displays only visual stimuli)</span>
             </label>
             <label class="toggle-row">
               <input type="checkbox" id="chk-auto-advance" checked />
@@ -173,6 +177,7 @@
                 <button class="pill-btn" data-task="calculation">Memory &amp; Calculation</button>
               </div>
               <div class="stage-controls">
+                <button id="btn-artwork-mode" class="btn btn-xs btn-outline" title="Switch between Standardized (MULTIMAP/MultiPic) and High-Contrast Vector artwork">Art: Std</button>
                 <button id="btn-stage-theme" class="btn btn-xs btn-outline" title="Switch patient card between ivory and dark mode">Contrast</button>
                 <button id="btn-prev-stim" class="btn btn-xs btn-outline" title="Previous stimulus (←)">←</button>
                 <button id="btn-next-stim" class="btn btn-xs btn-outline" title="Next stimulus (→)">→</button>
@@ -198,6 +203,7 @@
           <div id="examiner-cue-bar" class="examiner-cue-bar">
             <div class="cue-main">
               <span id="cue-badge" class="cue-tag">EXAMINER EXPECTED ANSWER</span>
+              <span id="cue-source" class="cue-source-pill hidden"></span>
               <strong id="cue-word" class="cue-word">—</strong>
               <span id="cue-phonetic" class="cue-phonetic"></span>
             </div>

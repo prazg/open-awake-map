@@ -347,9 +347,33 @@ html, body {
 
 .baseline-item:active { transform: scale(0.96); }
 
-.baseline-item svg {
+.baseline-item svg,
+.baseline-item img.stim-raster {
   width: 66px;
   height: 66px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.b-src-chip {
+  position: absolute;
+  bottom: 24px;
+  right: 4px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.12);
+  color: #334155;
+  letter-spacing: 0.03em;
+}
+.b-src-chip.src-std {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
+}
+.baseline-item.excluded .b-src-chip {
+  background: rgba(255, 255, 255, 0.14);
+  color: #cbd5e1;
 }
 
 .baseline-item .b-name {
@@ -540,9 +564,29 @@ html, body {
   padding: 8px 0;
 }
 
-.stage-content > svg {
+.stage-content > svg,
+.stage-content > img.stim-raster {
   width: min(320px, 68%);
   height: min(320px, 44vh);
+  object-fit: contain;
+}
+
+.stim-raster {
+  display: block;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+.stage-dark .stim-raster {
+  background: #fdfcf8;
+  padding: 10px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+.stage-dark .semantic-target-box .stim-raster,
+.stage-dark .semantic-option-box .stim-raster {
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
 }
 
 .stage-caption {
@@ -594,9 +638,11 @@ html, body {
   border-color: #16a34a;
 }
 
-.semantic-target-box svg, .semantic-option-box svg {
+.semantic-target-box svg, .semantic-option-box svg,
+.semantic-target-box img.stim-raster, .semantic-option-box img.stim-raster {
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 
 /* Motor + Dual-Tasking View */
@@ -631,8 +677,12 @@ html, body {
 .dual-stim-svg {
   width: 220px;
   height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.dual-stim-svg svg { width: 100%; height: 100%; }
+.dual-stim-svg svg,
+.dual-stim-svg img.stim-raster { width: 100%; height: 100%; object-fit: contain; }
 
 /* Cognitive: Interactive Line Bisection */
 .bisect-stage-box {
@@ -786,6 +836,21 @@ html, body {
   background: rgba(56, 189, 248, 0.14);
   padding: 3px 7px;
   border-radius: 5px;
+}
+
+.cue-source-pill {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.15);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+.cue-source-pill.is-std {
+  color: #86efac;
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.38);
 }
 
 .cue-word { font-size: 1.1rem; color: #ffffff; }

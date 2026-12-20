@@ -203,6 +203,7 @@ def main() -> int:
     )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    patient_html = (ROOT / "patient.html").read_text(encoding="utf-8")
     css = (ROOT / "styles.css").read_text(encoding="utf-8")
     mf = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
     sw = (ROOT / "sw.js").read_text(encoding="utf-8")
@@ -211,7 +212,19 @@ def main() -> int:
     check("apple-touch-icon.png" in html, "iOS apple-touch-icon linked in index.html", "Missing apple-touch-icon in index.html")
     check("prazg.github.io/#neuro-suite" in html, "Observatory hub cross-link present in index.html", "Missing Observatory cross-link")
     check('id="input-trial-note"' in html and 'aria-label="Optional stimulation trial note"' in html, "Trial note input has accessible aria-label", "Missing aria-label on #input-trial-note")
+    check(
+        all(tok in html for tok in ('id="chk-standardized-art"', 'id="btn-artwork-mode"', 'id="cue-source"')),
+        "Standardized artwork controls & examiner provenance badge present in index.html",
+        "Missing standardized artwork UI controls in index.html",
+    )
+    check(
+        "renderStimulusVisual" in patient_html and "msg.stimulusArtwork" in patient_html
+        and "getStimulusProvenance" not in patient_html and "normNote" not in patient_html,
+        "patient.html renders synced stimulusArtwork with zero provenance text leakage",
+        "patient.html missing renderStimulusVisual/stimulusArtwork or leaks provenance",
+    )
     check(":focus-visible" in css and "prefers-reduced-motion" in css, "CSS includes :focus-visible & prefers-reduced-motion", "Missing :focus-visible or prefers-reduced-motion in styles.css")
+    check(".stim-raster" in css and ".stage-dark .stim-raster" in css, "CSS defines .stim-raster and dark-stage matte framing", "Missing .stim-raster styling in styles.css")
     check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", html, re.I), "Zero external CDN scripts or fonts in index.html", "External CDN found in index.html")
 
     icon_srcs = [ic.get("src") for ic in mf.get("icons", [])]

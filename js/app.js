@@ -15,7 +15,9 @@ import {
   STIMULUS_ITEMS,
   SEMANTIC_TRIPLETS,
   getStimulusById,
-  getLabel
+  getLabel,
+  renderStimulusVisual,
+  getStimulusProvenance
 } from './stimuli.js';
 import {
   ACTION_ITEMS,
@@ -64,6 +66,7 @@ function createDefaultState() {
       pack: 'south_asia'
     },
     settings: {
+      stimulusArtwork: 'standardized',
       literacyFree: true,
       autoAdvance: true,
       showExaminerCue: true,
@@ -205,6 +208,7 @@ function broadcastPatientStage() {
     activeLangSlot: runtime.activeLangSlot,
     languageCode: getActiveLanguageCode(),
     stageTheme: state.settings.stageTheme,
+    stimulusArtwork: state.settings.stimulusArtwork || 'standardized',
     stimActive: runtime.stimRunning
   };
   if (syncChannel) syncChannel.postMessage(payload);
@@ -319,6 +323,13 @@ function initSetupControls() {
     renderPatientStage();
   });
 
+  document.getElementById('chk-standardized-art').addEventListener('change', (e) => {
+    state.settings.stimulusArtwork = e.target.checked ? 'standardized' : 'vector';
+    saveState();
+    updateArtworkToggleUi();
+    renderBaselineGrid();
+    renderPatientStage();
+  });
   document.getElementById('chk-literacy-free').addEventListener('change', (e) => {
     state.settings.literacyFree = e.target.checked;
     saveState();
@@ -371,6 +382,17 @@ function initSetupControls() {
   });
 }
 
+function updateArtworkToggleUi() {
+  const isStd = (state.settings.stimulusArtwork || 'standardized') === 'standardized';
+  const chk = document.getElementById('chk-standardized-art');
+  if (chk) chk.checked = isStd;
+  const btn = document.getElementById('btn-artwork-mode');
+  if (btn) {
+    btn.textContent = isStd ? 'Art: Std' : 'Art: Vec';
+    btn.classList.toggle('active-art-std', isStd);
+  }
+}
+
 function syncSetupInputsFromState() {
   document.getElementById('input-case-id').value = state.caseInfo.caseId || '';
   document.getElementById('select-hemisphere').value = state.caseInfo.hemisphere || 'left';
@@ -382,6 +404,7 @@ function syncSetupInputsFromState() {
   document.getElementById('chk-literacy-free').checked = Boolean(state.settings.literacyFree);
   document.getElementById('chk-auto-advance').checked = Boolean(state.settings.autoAdvance);
   document.getElementById('chk-show-examiner-cue').checked = Boolean(state.settings.showExaminerCue);
+  updateArtworkToggleUi();
   updateDialectBanner();
 }
 
@@ -394,15 +417,19 @@ function renderBaselineGrid() {
 
   document.getElementById('baseline-summary').textContent = `${activeCount} / ${items.length} Active`;
 
+  const artMode = state.settings.stimulusArtwork || 'standardized';
+
   grid.innerHTML = items.map((item) => {
     const isExcluded = excluded.has(item.id);
     const lbl = getLabel(item, langCode, state.customLabels);
     const isCustom = Boolean(state.customLabels?.[`${langCode}:${item.id}`]);
+    const prov = getStimulusProvenance(item, artMode);
     return `
-      <div class="baseline-item ${isExcluded ? 'excluded' : ''}" data-stim-id="${item.id}" role="button" tabindex="0">
+      <div class="baseline-item ${isExcluded ? 'excluded' : ''}" data-stim-id="${item.id}" role="button" tabindex="0" title="${escapeHtml(prov.detail)}">
         <button type="button" class="b-edit-btn" data-edit-stim="${item.id}" title="Edit local dialect word pre-op">✎</button>
         <span class="b-badge">${isExcluded ? 'EXCL' : (isCustom ? '✓ LOC' : '✓ OK')}</span>
-        ${item.svg}
+        <span class="b-src-chip ${prov.isStandardized ? 'src-std' : ''}">${prov.shortCode}</span>
+        ${renderStimulusVisual(item, artMode, { alt: lbl.text })}
         <span class="b-name">${escapeHtml(lbl.text)}</span>
       </div>`;
   }).join('');
@@ -488,9 +515,27 @@ function renderPatientStage() {
   const counter = document.getElementById('stage-stim-counter');
   const cueBar = document.getElementById('examiner-cue-bar');
   const cueBadge = document.getElementById('cue-badge');
+  const cueSource = document.getElementById('cue-source');
   const cueWord = document.getElementById('cue-word');
   const cuePhonetic = document.getElementById('cue-phonetic');
   const cueCarrier = document.getElementById('cue-carrier');
+  const artMode = state.settings.stimulusArtwork || 'standardized';
+
+  const setCueProvenance = (itemOrNull) => {
+    if (!cueSource) return;
+    if (!itemOrNull) {
+      cueSource.classList.add('hidden');
+      cueSource.textContent = '';
+      cueSource.removeAttribute('title');
+      return;
+    }
+    const prov = getStimulusProvenance(itemOrNull, artMode);
+    cueSource.classList.remove('hidden');
+    cueSource.classList.toggle('is-std', prov.isStandardized);
+    cueSource.textContent = prov.badge;
+    cueSource.title = prov.detail;
+  };
+  setCueProvenance(null);
 
   const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
   const langCode = getActiveLanguageCode();
@@ -518,12 +563,13 @@ function renderPatientStage() {
     const act = ACTION_ITEMS[runtime.actionIndex % ACTION_ITEMS.length];
     const lbl = getActionLabel(act, langCode);
     counter.textContent = `Action ${(runtime.actionIndex % ACTION_ITEMS.length) + 1} / ${ACTION_ITEMS.length}`;
-    content.innerHTML = act.svg;
+    content.innerHTML = renderStimulusVisual(act, artMode, { alt: lbl.text });
     if (!state.settings.literacyFree) {
       caption.classList.remove('hidden');
       caption.textContent = lbl.text;
     }
     cueBadge.textContent = 'DuLIP ACTION / SYNTAX';
+    setCueProvenance(act);
     cueWord.textContent = lbl.text;
     cuePhonetic.textContent = lbl.phonetic ? `/${lbl.phonetic}/` : '';
     cueCarrier.textContent = `Syntax frame: "${act.syntaxFrameEn}" (${act.tract})`;
@@ -543,16 +589,17 @@ function renderPatientStage() {
     counter.textContent = `Semantic ${(runtime.semanticIndex % SEMANTIC_TRIPLETS.length) + 1} / ${SEMANTIC_TRIPLETS.length}`;
     content.innerHTML = `
       <div class="semantic-grid">
-        <div class="semantic-target-box" title="Target stimulus">${target.svg}</div>
+        <div class="semantic-target-box" title="Target stimulus">${renderStimulusVisual(target, artMode)}</div>
         <div class="semantic-bottom-row">
-          <div class="semantic-option-box ${!runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${leftItem.svg}</div>
-          <div class="semantic-option-box ${runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${rightItem.svg}</div>
+          <div class="semantic-option-box ${!runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${renderStimulusVisual(leftItem, artMode)}</div>
+          <div class="semantic-option-box ${runtime.semanticFlipped && state.settings.showExaminerCue ? 'examiner-correct' : ''}">${renderStimulusVisual(rightItem, artMode)}</div>
         </div>
       </div>`;
 
     const tLbl = getLabel(target, langCode, state.customLabels);
     const cLbl = getLabel(correct, langCode, state.customLabels);
     cueBadge.textContent = 'DuLIP SEMANTIC (IFOF)';
+    setCueProvenance(target);
     cueWord.textContent = `${tLbl.text} → ${cLbl.text} (${runtime.semanticFlipped ? 'RIGHT' : 'LEFT'})`;
     cuePhonetic.textContent = trip.rationale;
     cueCarrier.textContent = 'Patient points to or names the matching bottom picture (Ventral IFOF stream)';
@@ -696,6 +743,7 @@ function renderPatientStage() {
   const item = getCurrentStimulus();
   const lbl = getLabel(item, langCode, state.customLabels);
   counter.textContent = `${runtime.deckIndex + 1} / ${runtime.deckOrder.length}`;
+  setCueProvenance(item);
 
   if (runtime.taskMode === 'dual') {
     content.innerHTML = `
@@ -704,10 +752,10 @@ function renderPatientStage() {
           <div class="motor-hand-glyph">✊</div>
           <div class="motor-sub">CLENCH / OPEN</div>
         </div>
-        <div class="dual-stim-svg">${item.svg}</div>
+        <div class="dual-stim-svg">${renderStimulusVisual(item, artMode, { alt: lbl.text })}</div>
       </div>`;
   } else {
-    content.innerHTML = item.svg;
+    content.innerHTML = renderStimulusVisual(item, artMode, { alt: lbl.text });
   }
 
   if (!state.settings.literacyFree) {
@@ -1264,6 +1312,15 @@ function bindGlobalEvents() {
   document.getElementById('btn-prev-stim').addEventListener('click', () => advanceStimulus(-1));
   document.getElementById('btn-next-stim').addEventListener('click', () => advanceStimulus(1));
   document.getElementById('btn-shuffle-stim').addEventListener('click', shuffleDeck);
+  document.getElementById('btn-artwork-mode').addEventListener('click', () => {
+    const isStd = (state.settings.stimulusArtwork || 'standardized') === 'standardized';
+    state.settings.stimulusArtwork = isStd ? 'vector' : 'standardized';
+    saveState();
+    updateArtworkToggleUi();
+    renderBaselineGrid();
+    renderPatientStage();
+    showToast(isStd ? 'Switched to High-Contrast Vector artwork.' : 'Switched to Standardized MULTIMAP / MultiPic artwork.');
+  });
   document.getElementById('btn-stage-theme').addEventListener('click', () => {
     state.settings.stageTheme = state.settings.stageTheme === 'dark' ? 'light' : 'dark';
     saveState();

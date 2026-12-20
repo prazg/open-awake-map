@@ -78,9 +78,21 @@
       justify-content: center;
       flex-direction: column;
     }
-    .stim-wrap > svg {
+    .stim-wrap > svg,
+    .stim-wrap > img.stim-raster {
       width: min(68vh, 68vw);
       height: min(68vh, 68vw);
+      object-fit: contain;
+    }
+    .stim-raster {
+      display: block;
+      object-fit: contain;
+      border-radius: 16px;
+    }
+    body.stage-dark .stim-raster {
+      background: #fdfcf8;
+      padding: 12px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
     }
 
     .semantic-layout {
@@ -115,7 +127,18 @@
       justify-content: center;
       background: rgba(255, 255, 255, 0.95);
     }
-    .semantic-choice svg, .semantic-target svg { width: 100%; height: 100%; }
+    .semantic-choice svg, .semantic-target svg,
+    .semantic-choice img.stim-raster, .semantic-target img.stim-raster {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    body.stage-dark .semantic-choice img.stim-raster,
+    body.stage-dark .semantic-target img.stim-raster {
+      background: transparent;
+      padding: 0;
+      box-shadow: none;
+    }
 
     .dual-layout {
       display: flex;
@@ -233,7 +256,7 @@
   </div>
 
   <script type="module">
-    import { getStimulusById, SEMANTIC_TRIPLETS, LANGUAGES } from './js/stimuli.js';
+    import { getStimulusById, renderStimulusVisual, SEMANTIC_TRIPLETS, LANGUAGES } from './js/stimuli.js';
     import {
       ACTION_ITEMS,
       LINE_BISECTION_TRIALS,
@@ -268,6 +291,8 @@
         ? `${isL2 ? 'L2' : 'L1'} • ${langInfo.native}`
         : `${langInfo.native}`;
 
+      const artMode = msg.stimulusArtwork === 'vector' ? 'vector' : 'standardized';
+
       if (msg.taskMode === 'semantic') {
         const trip = SEMANTIC_TRIPLETS[msg.semanticIndex % SEMANTIC_TRIPLETS.length];
         const target = getStimulusById(trip.target);
@@ -275,10 +300,10 @@
         const rightItem = getStimulusById(msg.semanticFlipped ? trip.correct : trip.distractor);
         stage.innerHTML = `
           <div class="semantic-layout">
-            <div class="semantic-target">${target.svg}</div>
+            <div class="semantic-target">${renderStimulusVisual(target, artMode)}</div>
             <div class="semantic-choices">
-              <div class="semantic-choice">${leftItem.svg}</div>
-              <div class="semantic-choice">${rightItem.svg}</div>
+              <div class="semantic-choice">${renderStimulusVisual(leftItem, artMode)}</div>
+              <div class="semantic-choice">${renderStimulusVisual(rightItem, artMode)}</div>
             </div>
           </div>`;
         return;
@@ -286,7 +311,7 @@
 
       if (msg.taskMode === 'action') {
         const act = ACTION_ITEMS[msg.actionIndex % ACTION_ITEMS.length];
-        stage.innerHTML = act.svg;
+        stage.innerHTML = renderStimulusVisual(act, artMode);
         return;
       }
 
@@ -340,12 +365,12 @@
             <div class="motor-cue" aria-label="Rhythmic contralateral hand movement">
               <div class="motor-emoji">✊</div>
             </div>
-            <div style="width:min(54vh,46vw);height:min(54vh,46vw);">${item.svg}</div>
+            <div style="width:min(54vh,46vw);height:min(54vh,46vw);display:flex;align-items:center;justify-content:center;">${renderStimulusVisual(item, artMode)}</div>
           </div>`;
         return;
       }
 
-      stage.innerHTML = item.svg;
+      stage.innerHTML = renderStimulusVisual(item, artMode);
     }
 
     if ('BroadcastChannel' in window) {
