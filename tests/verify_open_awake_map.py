@@ -153,7 +153,7 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/references.js", "js/stimuli.js",
+        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/references.js", "js/stimuli.js", "js/voice-mapper.js",
         "scripts/prepare_local_kdef.py",
         "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
     ]
@@ -251,6 +251,11 @@ def main() -> int:
         "Missing BYO KDEF/AKDEF UI controls in index.html",
     )
     check(
+        all(tok in html for tok in ('id="voice-dock"', 'id="btn-voice-mic"', 'id="input-voice-command"', 'id="voice-preview-banner"', 'id="btn-voice-undo"', 'id="voice-privacy-pill"')),
+        "Surgeon Voice Dictation Dock, command bar, preview banner & privacy pill present in index.html",
+        "Missing Surgeon Voice Dictation Dock UI controls in index.html",
+    )
+    check(
         all(tok in html for tok in ('data-map-view="freesurfer"', 'data-map-view="both"', 'data-fs-surface="both"', 'data-map-mode="inspect"', 'id="roi-inspector-bar"')),
         "Tab 3 FreeSurfer parcellation toggle, surface controls, Inspect ROI & inspector bar present in index.html",
         "Missing Tab 3 FreeSurfer parcellation controls in index.html",
@@ -303,12 +308,13 @@ def main() -> int:
     missing_ref_files = [p for p in referenced_stim if not (ROOT / p.lstrip("./")).is_file()]
     uncached_stim = [p for p in referenced_stim if p not in sw_assets]
     check(
-        "open-awake-map-v2.4.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        "open-awake-map-v2.5.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        and "./js/voice-mapper.js" in sw_assets
         and not any("kdef-local" in a.lower() for a in sw_assets)
         and "kdef-local" in sw
         and not missing_ref_files and not uncached_stim,
-        f"sw.js v2.4.0 precaches FreeSurfer atlas, kdef-pack.js & all {len(referenced_stim)} public PNGs while excluding kdef-local",
-        f"SW precache mismatch: v2.4.0={'open-awake-map-v2.4.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, kdef_js={'./js/kdef-pack.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+        f"sw.js v2.5.0 precaches FreeSurfer atlas, kdef-pack.js, voice-mapper.js & all {len(referenced_stim)} public PNGs while excluding kdef-local",
+        f"SW precache mismatch: v2.5.0={'open-awake-map-v2.5.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, kdef_js={'./js/kdef-pack.js' in sw_assets}, voice_js={'./js/voice-mapper.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
     )
 
     refs_js = (ROOT / "js" / "references.js").read_text(encoding="utf-8")

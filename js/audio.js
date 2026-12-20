@@ -92,4 +92,22 @@ export class StimulationAudioEngine {
     this.playTone({ freq: 622, duration: 0.14, type: 'sawtooth', gain: 0.45, delay: 0.17 });
     this.playTone({ freq: 440, duration: 0.22, type: 'sawtooth', gain: 0.45, delay: 0.34 });
   }
+
+  /** Subtle rising chime when Push-to-Talk microphone opens */
+  playVoiceStart() {
+    this.playTone({ freq: 587.3, duration: 0.055, type: 'sine', gain: 0.32, delay: 0 });
+    this.playTone({ freq: 880, duration: 0.065, type: 'sine', gain: 0.32, delay: 0.06 });
+  }
+
+  /** Crisp two-note confirmation when a voice-dictated site is pinned/logged */
+  playVoiceCommit() {
+    this.playTone({ freq: 659.25, duration: 0.06, type: 'triangle', gain: 0.36, delay: 0 });
+    this.playTone({ freq: 987.77, duration: 0.08, type: 'triangle', gain: 0.36, delay: 0.065 });
+  }
+
+  /** Low warning buzz for wrong-side hemisphere mismatch or unrecognized dictation */
+  playVoiceError() {
+    this.playTone({ freq: 240, duration: 0.11, type: 'sawtooth', gain: 0.38, delay: 0 });
+    this.playTone({ freq: 196, duration: 0.14, type: 'sawtooth', gain: 0.38, delay: 0.12 });
+  }
 }

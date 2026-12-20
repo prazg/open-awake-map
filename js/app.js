@@ -54,6 +54,10 @@ import {
   resolveEmotionPresentation
 } from './kdef-pack.js';
 import {
+  parseVoiceCommand,
+  VoiceDictationController
+} from './voice-mapper.js';
+import {
   exportCaseJson,
   exportDialectPackJson,
   exportTrialsCsv,
@@ -90,7 +94,10 @@ function createDefaultState() {
       stageTheme: 'light',
       mapView: 'freesurfer',
       fsSurface: 'both',
-      fsShowLabels: true
+      fsShowLabels: true,
+      voiceTriggerMode: 'ptt',
+      voiceAutoCommit: false,
+      voiceReadback: false
     },
     excludedStimuli: [],
     customLabels: {},
@@ -149,8 +156,12 @@ const runtime = {
   mapMode: 'tag',
   inspectedParcelId: null,
   pendingBiopsyCoords: null,
+  pendingVoiceCmd: null,
+  voiceUndoStack: [],
   deferredInstallPrompt: null
 };
+
+let voiceController = null;
 
 function saveState() {
   try {
@@ -256,6 +267,13 @@ function switchTab(tabId) {
     panel.classList.toggle('active', panel.id === `tab-${tabId}`);
   });
 
+  const voiceDock = document.getElementById('voice-dock');
+  const showVoiceDock = tabId === 'mapping' || tabId === 'cortex';
+  if (voiceDock) voiceDock.classList.toggle('hidden', !showVoiceDock);
+  if (!showVoiceDock && voiceController?.listening) {
+    voiceController.stop();
+  }
+
   if (tabId === 'mapping') {
     renderProtocolAdvisor();
     renderPatientStage();
@@ -331,6 +349,9 @@ function initSetupControls() {
     state.caseInfo.hemisphere = nextHemi;
     runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
+    clearVoicePreview();
+    runtime.voiceUndoStack = [];
+    updateVoiceUndoBtn();
     updateRoiInspector(null);
     saveState();
     renderCorticalMap();
@@ -496,6 +517,9 @@ function initSetupControls() {
     runtime.emotionStep = 0;
     runtime.emotionIndex = 0;
     runtime.emotionActorOffset = 0;
+    clearVoicePreview();
+    runtime.voiceUndoStack = [];
+    updateVoiceUndoBtn();
     updateRoiInspector(null);
     saveState();
     syncSetupInputsFromState();
@@ -565,6 +589,7 @@ function syncSetupInputsFromState() {
   document.getElementById('chk-show-examiner-cue').checked = Boolean(state.settings.showExaminerCue);
   updateArtworkToggleUi();
   updateKdefPackUi();
+  syncVoiceControlsFromState();
   updateDialectBanner();
 }
 
@@ -1038,6 +1063,7 @@ function startStimulation() {
   runtime.stimStartTime = performance.now();
   runtime.stimElapsed = 0;
   runtime.stimLastWholeSec = 0;
+  voiceController?.pauseForStimulation();
 
   const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
   audio.playStimStart(isL2);
@@ -1078,6 +1104,7 @@ function stopStimulation(reachedMax = false) {
   runtime.stimRaf = null;
   const finalSec = runtime.stimRunning ? runtime.stimElapsed : 0;
   runtime.stimRunning = false;
+  voiceController?.resumeAfterStimulation();
 
   const btn = document.getElementById('btn-stim-toggle');
   btn.textContent = '▶ START 4s STIM';
@@ -1175,14 +1202,7 @@ function renderTagControls() {
   }
 }
 
-function logOutcome(outcomeKey) {
-  const durationSec = Number((runtime.stimElapsed || 0).toFixed(1));
-  if (runtime.stimRunning) stopStimulation(false);
-
-  const meta = DEFICIT_META[outcomeKey] || DEFICIT_META.normal;
-  audio.playLogConfirm(meta.isDeficit);
-
-  const langCode = getActiveLanguageCode();
+function getActiveTrialStimulusMeta(langCode) {
   let stimulusId = '';
   let stimulusLabel = '';
   let metricValue = '';
@@ -1225,6 +1245,18 @@ function logOutcome(outcomeKey) {
     stimulusId = item.id;
     stimulusLabel = getLabel(item, langCode, state.customLabels).text;
   }
+  return { stimulusId, stimulusLabel, metricValue, kdefId };
+}
+
+function logOutcome(outcomeKey) {
+  const durationSec = Number((runtime.stimElapsed || 0).toFixed(1));
+  if (runtime.stimRunning) stopStimulation(false);
+
+  const meta = DEFICIT_META[outcomeKey] || DEFICIT_META.normal;
+  audio.playLogConfirm(meta.isDeficit);
+
+  const langCode = getActiveLanguageCode();
+  const { stimulusId, stimulusLabel, metricValue, kdefId } = getActiveTrialStimulusMeta(langCode);
 
   const noteInput = document.getElementById('input-trial-note');
   const trial = {
@@ -1865,6 +1897,9 @@ function bindGlobalEvents() {
         state = normalizeLoadedState(createDefaultState(), imported);
         runtime.pendingBiopsyCoords = null;
         runtime.inspectedParcelId = null;
+        clearVoicePreview();
+        runtime.voiceUndoStack = [];
+        updateVoiceUndoBtn();
         updateRoiInspector(null);
         saveState();
         syncSetupInputsFromState();
@@ -1887,8 +1922,18 @@ function bindGlobalEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (runtime.activeTab !== 'mapping') return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+    if ((runtime.activeTab === 'mapping' || runtime.activeTab === 'cortex') && (e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (voiceController) {
+        const started = voiceController.toggle();
+        if (started) audio.playVoiceStart();
+      }
+      return;
+    }
+
+    if (runtime.activeTab !== 'mapping') return;
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -1958,6 +2003,438 @@ function initPwa() {
   });
 }
 
+/* ==================== PHASE 2: SURGEON OR VOICE DICTATION ==================== */
+function syncVoiceControlsFromState() {
+  const trig = document.getElementById('select-voice-trigger');
+  if (trig) trig.value = state.settings.voiceTriggerMode || 'ptt';
+  const autoChk = document.getElementById('chk-voice-autocommit');
+  if (autoChk) autoChk.checked = Boolean(state.settings.voiceAutoCommit);
+  const readChk = document.getElementById('chk-voice-readback');
+  if (readChk) readChk.checked = Boolean(state.settings.voiceReadback);
+  voiceController?.setTriggerMode(state.settings.voiceTriggerMode || 'ptt');
+}
+
+function updateVoiceUndoBtn() {
+  const btn = document.getElementById('btn-voice-undo');
+  if (btn) btn.classList.toggle('hidden', !runtime.voiceUndoStack.length);
+}
+
+function clearVoicePreview() {
+  runtime.pendingVoiceCmd = null;
+  const banner = document.getElementById('voice-preview-banner');
+  if (banner) {
+    banner.classList.add('hidden');
+    banner.classList.remove('is-error');
+  }
+}
+
+function showVoicePreviewBanner(htmlText, { isError = false, canConfirm = true } = {}) {
+  const banner = document.getElementById('voice-preview-banner');
+  const txt = document.getElementById('voice-preview-text');
+  const confirmBtn = document.getElementById('btn-voice-confirm');
+  if (!banner || !txt) return;
+  banner.classList.remove('hidden');
+  banner.classList.toggle('is-error', isError);
+  txt.innerHTML = htmlText;
+  if (confirmBtn) confirmBtn.classList.toggle('hidden', !canConfirm);
+}
+
+function formatVoicePreviewSummary(cmd) {
+  const confPct = Math.round((cmd.confidence || 0) * 100);
+  const fuzzyFlag = cmd.matchType === 'fuzzy' ? ' <span class="tag-pill warn">Fuzzy Match — Verify</span>' : '';
+  const surfLabel = cmd.surface === 'medial' ? 'Medial' : 'Lateral';
+
+  if (cmd.kind === 'biopsy') {
+    const vialLabel = cmd.vialId || nextVialId();
+    const zoneLabel = (BIOPSY_ZONES[cmd.zone] || BIOPSY_ZONES.enhancing_core).label;
+    return `<strong>Preview Biopsy:</strong> <code>${escapeHtml(vialLabel)}</code> (${escapeHtml(zoneLabel)}) → <strong>${escapeHtml(cmd.fsLabel)}</strong> (${surfLabel}, ${confPct}%)${fuzzyFlag} — Say <em>"Confirm"</em> or tap Apply.`;
+  }
+
+  const outMeta = cmd.outcome ? (DEFICIT_META[cmd.outcome] || { label: cmd.outcome }) : null;
+  const outPart = outMeta ? ` • <strong>${escapeHtml(outMeta.label)}</strong>` : ' • <em>Pin site only (no trial logged)</em>';
+  return `<strong>Preview Tag ${escapeHtml(cmd.tag)}:</strong> <strong>${escapeHtml(cmd.fsLabel)}</strong> (${surfLabel}, ${escapeHtml(cmd.depth)}, ${cmd.currentMa.toFixed(1)} mA)${outPart} [${confPct}%]${fuzzyFlag} — Say <em>"Confirm"</em> or tap Apply.`;
+}
+
+function commitVoiceCommand(cmd) {
+  if (!cmd) return;
+
+  if (cmd.kind === 'map_site') {
+    const normTag = String(cmd.tag).trim().toUpperCase();
+    const prevPinObj = resolvePinByTag(state, normTag);
+    const prevPin = prevPinObj ? { ...prevPinObj } : null;
+
+    runtime.activeTag = normTag;
+    runtime.depth = cmd.depth;
+    runtime.currentMa = cmd.currentMa;
+    document.querySelectorAll('[data-depth]').forEach((b) => b.classList.toggle('active', b.dataset.depth === runtime.depth));
+
+    const placedPin = upsertTagPin(state, {
+      tag: normTag,
+      depth: cmd.depth,
+      surface: cmd.surface,
+      x: cmd.coords.x,
+      y: cmd.coords.y,
+      fsParcel: cmd.fsLabel,
+      fsParcelName: cmd.fsParcelName
+    });
+
+    let createdTrialId = null;
+    if (cmd.outcome) {
+      const langCode = getActiveLanguageCode();
+      const { stimulusId, stimulusLabel, metricValue, kdefId } = getActiveTrialStimulusMeta(langCode);
+      const trial = {
+        id: `tr-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        tag: normTag,
+        depth: cmd.depth,
+        currentMa: cmd.currentMa,
+        durationSec: Number((runtime.stimElapsed || 0).toFixed(1)),
+        taskMode: runtime.taskMode,
+        languageCode: langCode,
+        stimulusId: stimulusId || 'voice_site',
+        stimulusLabel: stimulusLabel || cmd.fsLabel,
+        ...(kdefId ? { kdefId } : {}),
+        outcome: cmd.outcome,
+        metricValue,
+        notes: `[Voice] ${cmd.fsLabel}`,
+        source: 'voice'
+      };
+      state.trials.push(trial);
+      createdTrialId = trial.id;
+
+      const stats = summarizeTagStats(state.trials);
+      const outMeta = DEFICIT_META[cmd.outcome];
+      if (outMeta?.isDeficit && stats[normTag]?.positives === 2) {
+        showToast(`★ Tag ${normTag} CONFIRMED ELOQUENT (2+ positive trials) — PRESERVE!`);
+      }
+    }
+
+    if (cmd.surface === 'medial' && state.settings.fsSurface === 'lateral') {
+      state.settings.fsSurface = 'both';
+    }
+    runtime.inspectedParcelId = cmd.parcelId;
+    updateRoiInspector(cmd.parcelId, cmd.fsLabel, cmd.surface);
+
+    runtime.voiceUndoStack.push({
+      kind: 'map_site',
+      tag: normTag,
+      prevPin,
+      createdPinId: placedPin.id,
+      createdTrialId
+    });
+    if (runtime.voiceUndoStack.length > 15) runtime.voiceUndoStack.shift();
+
+    saveState();
+    clearVoicePreview();
+    updateVoiceUndoBtn();
+    renderTagControls();
+    renderRecentTrials();
+    renderCorticalMap();
+    audio.playVoiceCommit();
+
+    const outLabel = cmd.outcome ? ` — ${(DEFICIT_META[cmd.outcome] || { label: cmd.outcome }).label}` : '';
+    showToast(`Voice mapped Tag ${normTag} → ${cmd.fsLabel} (${cmd.surface})${outLabel}.`);
+    if (state.settings.voiceReadback && !runtime.stimRunning) {
+      voiceController?.speakConfirmation(`Pinned Tag ${normTag}, ${cmd.fsParcelName.split('(')[0].trim()}${outLabel}`);
+    }
+    return;
+  }
+
+  if (cmd.kind === 'biopsy') {
+    const vialId = cmd.vialId || nextVialId();
+    const existingIdx = state.biopsies.findIndex((b) => b.vialId === vialId);
+    let prevBio = null;
+    let createdBioId = null;
+
+    if (existingIdx >= 0) {
+      prevBio = { ...state.biopsies[existingIdx] };
+      const b = state.biopsies[existingIdx];
+      b.zone = cmd.zone || b.zone;
+      b.x = cmd.coords.x;
+      b.y = cmd.coords.y;
+      b.surface = cmd.surface;
+      b.fsParcel = cmd.fsLabel;
+      b.fsParcelName = cmd.fsParcelName;
+    } else {
+      const entry = {
+        id: `bio-${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        vialId,
+        zone: cmd.zone || 'enhancing_core',
+        adjunctStatus: document.getElementById('bio-adjunct')?.value || 'White-light Gross Tumor',
+        fixative: document.getElementById('bio-fixative')?.value || 'nbf_10',
+        nearestTag: `Tag ${runtime.activeTag}`,
+        notes: `[Voice] ${cmd.fsLabel}`,
+        x: cmd.coords.x,
+        y: cmd.coords.y,
+        surface: cmd.surface,
+        fsParcel: cmd.fsLabel,
+        fsParcelName: cmd.fsParcelName
+      };
+      state.biopsies.push(entry);
+      createdBioId = entry.id;
+      const vialInput = document.getElementById('bio-vial-id');
+      if (vialInput) vialInput.value = nextVialId();
+    }
+
+    if (cmd.surface === 'medial' && state.settings.fsSurface === 'lateral') {
+      state.settings.fsSurface = 'both';
+    }
+    runtime.inspectedParcelId = cmd.parcelId;
+    updateRoiInspector(cmd.parcelId, cmd.fsLabel, cmd.surface);
+
+    runtime.voiceUndoStack.push({
+      kind: 'biopsy',
+      vialId,
+      prevBio,
+      createdBioId
+    });
+    if (runtime.voiceUndoStack.length > 15) runtime.voiceUndoStack.shift();
+
+    saveState();
+    clearVoicePreview();
+    updateVoiceUndoBtn();
+    renderCorticalMap();
+    renderBiopsyList();
+    audio.playVoiceCommit();
+    showToast(`Voice mapped ${vialId} → ${cmd.fsLabel} (${cmd.surface}).`);
+    if (state.settings.voiceReadback && !runtime.stimRunning) {
+      voiceController?.speakConfirmation(`Logged biopsy ${vialId}, ${cmd.fsParcelName.split('(')[0].trim()}`);
+    }
+  }
+}
+
+function undoLastVoiceAction() {
+  const action = runtime.voiceUndoStack.pop();
+  if (!action) {
+    showToast('No voice mapping action to undo.');
+    return;
+  }
+
+  if (action.kind === 'map_site') {
+    if (action.prevPin) {
+      const idx = state.mapPins.findIndex((p) => p.id === action.createdPinId || String(p.tag).trim().toUpperCase() === action.tag);
+      if (idx >= 0) state.mapPins[idx] = action.prevPin;
+      else state.mapPins.push(action.prevPin);
+    } else {
+      state.mapPins = state.mapPins.filter((p) => p.id !== action.createdPinId);
+    }
+    if (action.createdTrialId) {
+      state.trials = state.trials.filter((t) => t.id !== action.createdTrialId);
+    }
+    showToast(`Undid voice action for Tag ${action.tag}.`);
+  } else if (action.kind === 'biopsy') {
+    if (action.prevBio) {
+      const idx = state.biopsies.findIndex((b) => b.vialId === action.vialId);
+      if (idx >= 0) state.biopsies[idx] = action.prevBio;
+    } else if (action.createdBioId) {
+      state.biopsies = state.biopsies.filter((b) => b.id !== action.createdBioId);
+    }
+    showToast(`Undid voice biopsy action for ${action.vialId}.`);
+  }
+
+  saveState();
+  updateVoiceUndoBtn();
+  renderTagControls();
+  renderRecentTrials();
+  renderCorticalMap();
+  renderBiopsyList();
+}
+
+function handleVoiceTranscript(transcript, fromCommandBar = false) {
+  const clean = String(transcript || '').trim();
+  if (!clean) return;
+
+  const cmd = parseVoiceCommand(clean, {
+    hemisphere: state.caseInfo.hemisphere,
+    activeTag: runtime.activeTag,
+    currentMa: runtime.currentMa,
+    depth: runtime.depth,
+    mapPins: state.mapPins,
+    triggerMode: fromCommandBar ? 'ptt' : (state.settings.voiceTriggerMode || 'ptt')
+  });
+
+  if (cmd.kind === 'ignored_no_wake') return;
+
+  if (cmd.kind === 'confirm') {
+    if (runtime.pendingVoiceCmd) {
+      commitVoiceCommand(runtime.pendingVoiceCmd);
+    } else {
+      showToast('No staged voice command waiting to confirm.');
+    }
+    return;
+  }
+
+  if (cmd.kind === 'cancel') {
+    clearVoicePreview();
+    showToast('Discarded staged voice command.');
+    return;
+  }
+
+  if (cmd.kind === 'undo') {
+    undoLastVoiceAction();
+    return;
+  }
+
+  if (cmd.kind === 'hemisphere_mismatch') {
+    runtime.pendingVoiceCmd = null;
+    audio.playVoiceError();
+    showVoicePreviewBanner(`<strong>⚠ WRONG-SIDE LOCK:</strong> ${escapeHtml(cmd.message)}`, { isError: true, canConfirm: false });
+    return;
+  }
+
+  if (cmd.kind === 'unrecognized') {
+    runtime.pendingVoiceCmd = null;
+    audio.playVoiceError();
+    showVoicePreviewBanner(`<strong>Not recognized:</strong> ${escapeHtml(cmd.message)}`, { isError: true, canConfirm: false });
+    return;
+  }
+
+  if (cmd.kind === 'inspect') {
+    clearVoicePreview();
+    runtime.inspectedParcelId = cmd.parcelId;
+    if (state.settings.mapView === 'schematic') {
+      state.settings.mapView = 'freesurfer';
+    }
+    if (cmd.surface === 'medial' && state.settings.fsSurface === 'lateral') {
+      state.settings.fsSurface = 'both';
+    } else if (cmd.surface === 'lateral' && state.settings.fsSurface === 'medial') {
+      state.settings.fsSurface = 'both';
+    }
+    saveState();
+    updateRoiInspector(cmd.parcelId, cmd.fsLabel, cmd.surface);
+    renderCorticalMap();
+    audio.playVoiceCommit();
+    showToast(`Inspecting ${cmd.fsLabel} (${cmd.surface}).`);
+    return;
+  }
+
+  if (cmd.kind === 'map_site' || cmd.kind === 'biopsy') {
+    if (state.settings.voiceAutoCommit && cmd.autoCommitEligible) {
+      commitVoiceCommand(cmd);
+    } else {
+      runtime.pendingVoiceCmd = cmd;
+      showVoicePreviewBanner(formatVoicePreviewSummary(cmd), { isError: false, canConfirm: true });
+    }
+  }
+}
+
+function initVoiceDock() {
+  const dock = document.getElementById('voice-dock');
+  const micBtn = document.getElementById('btn-voice-mic');
+  const privPill = document.getElementById('voice-privacy-pill');
+  const interimBar = document.getElementById('voice-interim-bar');
+  const trigSel = document.getElementById('select-voice-trigger');
+  const autoChk = document.getElementById('chk-voice-autocommit');
+  const readChk = document.getElementById('chk-voice-readback');
+  const cmdForm = document.getElementById('voice-command-form');
+  const cmdInput = document.getElementById('input-voice-command');
+
+  voiceController = new VoiceDictationController({
+    onTranscript: (text) => handleVoiceTranscript(text, false),
+    onInterim: (text) => {
+      if (!interimBar) return;
+      interimBar.classList.toggle('hidden', !text);
+      interimBar.textContent = text ? `🎙️ Hearing: "${text}"...` : '';
+    },
+    onStateChange: ({ asrMode, listening, pausedForStim, triggerMode }) => {
+      if (dock) dock.classList.toggle('is-listening', listening);
+      if (micBtn) {
+        micBtn.classList.toggle('is-live', listening);
+        micBtn.classList.toggle('is-paused', pausedForStim);
+        micBtn.disabled = asrMode === 'unavailable';
+        if (pausedForStim) {
+          micBtn.textContent = '⏸ Paused (DES Active)';
+        } else if (listening) {
+          micBtn.textContent = triggerMode === 'wake_word' ? '● Listening (Wake-Word)' : '● Listening...';
+        } else {
+          micBtn.textContent = asrMode === 'unavailable' ? '🎙️ Mic Unavailable' : '🎙️ Dictate (V)';
+        }
+      }
+      if (privPill) {
+        if (asrMode === 'on_device') {
+          privPill.textContent = '● On-Device Offline ASR';
+          privPill.className = 'tag-pill ok';
+          privPill.title = 'Browser runs speech recognition strictly on-device (processLocally = true).';
+        } else if (asrMode === 'on_device_downloadable') {
+          privPill.textContent = '● Local ASR Pack Available';
+          privPill.className = 'tag-pill warn';
+          privPill.title = 'On-device speech pack can be installed in browser settings; OS dictation in Command Bar works offline immediately.';
+        } else if (asrMode === 'cloud_assisted') {
+          privPill.textContent = '● Browser Cloud ASR (Zero-PHI: No Patient Name)';
+          privPill.className = 'tag-pill warn';
+          privPill.title = 'This browser routes Web Speech API audio via its speech service. Do NOT dictate patient names; use Command Bar with OS offline dictation for strict air-gapped use.';
+        } else {
+          privPill.textContent = '⌨ Command / OS-Dictation Only';
+          privPill.className = 'tag-pill warn';
+          privPill.title = 'Web Speech API unavailable in this browser. Use Windows Win+H / iPadOS Offline Dictation or type in the Command Bar.';
+        }
+      }
+    },
+    onError: (msg) => {
+      audio.playVoiceError();
+      showToast(msg);
+    }
+  });
+
+  voiceController.setTriggerMode(state.settings.voiceTriggerMode || 'ptt');
+  voiceController.probeCapabilities();
+  syncVoiceControlsFromState();
+  updateVoiceUndoBtn();
+
+  micBtn?.addEventListener('click', () => {
+    const started = voiceController.toggle();
+    if (started) audio.playVoiceStart();
+  });
+
+  trigSel?.addEventListener('change', (e) => {
+    state.settings.voiceTriggerMode = e.target.value === 'wake_word' ? 'wake_word' : 'ptt';
+    saveState();
+    voiceController.setTriggerMode(state.settings.voiceTriggerMode);
+    showToast(state.settings.voiceTriggerMode === 'wake_word'
+      ? 'Wake-Word mode enabled: prefix spoken commands with "Map", "Tag", "Biopsy", or "Inspect". Auto-pauses during 4s DES.'
+      : 'Push-to-Talk mode active (press V or tap Dictate).');
+  });
+
+  autoChk?.addEventListener('change', (e) => {
+    state.settings.voiceAutoCommit = e.target.checked;
+    saveState();
+    showToast(e.target.checked
+      ? 'Auto-Log enabled for exact matches (≥85% confidence); fuzzy typos still require confirmation.'
+      : 'Confirm-First mode active (safest OR default).');
+  });
+
+  readChk?.addEventListener('change', (e) => {
+    state.settings.voiceReadback = e.target.checked;
+    saveState();
+  });
+
+  cmdForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = cmdInput?.value.trim() || '';
+    if (!val) return;
+    handleVoiceTranscript(val, true);
+    if (cmdInput) cmdInput.value = '';
+  });
+
+  document.getElementById('btn-voice-confirm')?.addEventListener('click', () => {
+    if (runtime.pendingVoiceCmd) commitVoiceCommand(runtime.pendingVoiceCmd);
+  });
+  document.getElementById('btn-voice-cancel')?.addEventListener('click', clearVoicePreview);
+  document.getElementById('btn-voice-undo')?.addEventListener('click', undoLastVoiceAction);
+  document.getElementById('btn-voice-help')?.addEventListener('click', () => {
+    document.getElementById('voice-help-drawer')?.classList.toggle('hidden');
+  });
+
+  document.querySelectorAll('[data-voice-example]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const sample = chip.dataset.voiceExample || '';
+      if (cmdInput) cmdInput.value = sample;
+      handleVoiceTranscript(sample, true);
+    });
+  });
+}
+
 /* ==================== BOOTSTRAP ==================== */
 initSetupControls();
 rebuildActiveDeck(false);
@@ -1971,5 +2448,6 @@ renderBiopsyList();
 renderReferencesTab();
 document.getElementById('bio-vial-id').value = nextVialId();
 bindGlobalEvents();
+initVoiceDock();
 initPwa();
 initKdefLocalPack();

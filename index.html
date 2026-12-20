@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2.4.0" />
+  <link rel="stylesheet" href="./styles.css?v=2.5.0" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -39,6 +39,67 @@
   </header>
 
   <main class="main-shell">
+    <!-- ==================== PHASE 2: SURGEON OR VOICE DICTATION DOCK (TABS 2 & 3) ==================== -->
+    <section id="voice-dock" class="voice-dock no-print hidden" aria-label="Surgeon OR Voice Dictation Bar">
+      <div class="voice-dock-main">
+        <div class="voice-dock-left">
+          <button type="button" id="btn-voice-mic" class="btn btn-sm voice-mic-btn" title="Push-to-Talk microphone (Hotkey: V or Bluetooth foot-pedal)">🎙️ Dictate (V)</button>
+          <select id="select-voice-trigger" class="voice-mini-select" aria-label="Voice trigger mode" title="Push-to-Talk (safest OR default) or Wake-Word continuous listening">
+            <option value="ptt">Push-to-Talk (V)</option>
+            <option value="wake_word">Wake-Word ("Map / Tag / Biopsy...")</option>
+          </select>
+          <span id="voice-privacy-pill" class="tag-pill warn" title="Browser speech engine privacy status">● Checking ASR...</span>
+        </div>
+
+        <form id="voice-command-form" class="voice-cmd-form">
+          <input
+            type="text"
+            id="input-voice-command"
+            class="voice-cmd-input"
+            placeholder='Dictate (Win+H / iPad Mic) or type: e.g., "Tag 2, pars opercularis, 3 mA, speech arrest"'
+            autocomplete="off"
+            aria-label="Surgeon voice or typed stimulation command"
+          />
+          <button type="submit" class="btn btn-xs btn-outline">Parse</button>
+        </form>
+
+        <div class="voice-dock-right">
+          <label class="voice-check" title="Automatically pin/log exact matches (confidence ≥ 85%); fuzzy typos always require confirmation">
+            <input type="checkbox" id="chk-voice-autocommit" />
+            <span>Auto-Log</span>
+          </label>
+          <label class="voice-check" title="Optional brief spoken confirmation readback (never speaks during 4s DES)">
+            <input type="checkbox" id="chk-voice-readback" />
+            <span>Readback</span>
+          </label>
+          <button type="button" id="btn-voice-undo" class="btn btn-xs btn-outline hidden" title="Atomically undo last voice-dictated pin and trial/biopsy">↶ Undo Voice</button>
+          <button type="button" id="btn-voice-help" class="btn btn-xs btn-outline" title="Show example neurosurgical voice commands">? Examples</button>
+        </div>
+      </div>
+
+      <div id="voice-interim-bar" class="voice-interim-bar hidden" aria-live="polite"></div>
+
+      <div id="voice-preview-banner" class="voice-preview-banner hidden" role="status" aria-live="assertive">
+        <div id="voice-preview-text" class="voice-preview-text"></div>
+        <div class="voice-preview-actions">
+          <button type="button" id="btn-voice-confirm" class="btn btn-xs btn-primary">✓ Apply &amp; Pin</button>
+          <button type="button" id="btn-voice-cancel" class="btn btn-xs btn-outline">✕ Discard</button>
+        </div>
+      </div>
+
+      <div id="voice-help-drawer" class="voice-help-drawer hidden">
+        <strong>Example Surgeon Dictation Commands (auto-pauses during 4.0s Penfield timer):</strong>
+        <div class="voice-examples-grid">
+          <button type="button" class="voice-ex-chip" data-voice-example="Tag 2, pars opercularis, 3 mA, speech arrest">"Tag 2, pars opercularis, 3 mA, speech arrest"</button>
+          <button type="button" class="voice-ex-chip" data-voice-example="Tag 4, medial SMA, subcortical, 4 mA, motor arrest">"Tag 4, medial SMA, subcortical, 4 mA, motor arrest"</button>
+          <button type="button" class="voice-ex-chip" data-voice-example="Tag 1, precentral, negative">"Tag 1, precentral, negative"</button>
+          <button type="button" class="voice-ex-chip" data-voice-example="Pin site B on angular gyrus">"Pin site B on angular gyrus"</button>
+          <button type="button" class="voice-ex-chip" data-voice-example="Biopsy vial 2, enhancing core, superior temporal">"Biopsy vial 2, enhancing core, superior temporal"</button>
+          <button type="button" class="voice-ex-chip" data-voice-example="Inspect paracentral">"Inspect paracentral"</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== TAB 1: SETUP & PRE-OP BASELINE ==================== -->
     <section id="tab-setup" class="tab-panel active no-print">
       <div class="setup-grid">
@@ -579,6 +640,6 @@
 
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=2.4.0"></script>
+  <script type="module" src="./js/app.js?v=2.5.0"></script>
 </body>
 </html>

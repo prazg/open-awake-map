@@ -162,6 +162,10 @@ export function normalizeLoadedState(defaultState, parsed) {
     ? rawSettings.emotionArtwork
     : (defaultState.settings?.emotionArtwork || 'kdef_actors');
 
+  const resolvedVoiceTrigger = ['ptt', 'wake_word'].includes(rawSettings.voiceTriggerMode)
+    ? rawSettings.voiceTriggerMode
+    : (defaultState.settings?.voiceTriggerMode || 'ptt');
+
   return {
     ...defaultState,
     ...restSrc,
@@ -175,7 +179,14 @@ export function normalizeLoadedState(defaultState, parsed) {
       fsSurface: resolvedFsSurface,
       fsShowLabels: typeof rawSettings.fsShowLabels === 'boolean'
         ? rawSettings.fsShowLabels
-        : (defaultState.settings?.fsShowLabels ?? true)
+        : (defaultState.settings?.fsShowLabels ?? true),
+      voiceTriggerMode: resolvedVoiceTrigger,
+      voiceAutoCommit: typeof rawSettings.voiceAutoCommit === 'boolean'
+        ? rawSettings.voiceAutoCommit
+        : Boolean(defaultState.settings?.voiceAutoCommit),
+      voiceReadback: typeof rawSettings.voiceReadback === 'boolean'
+        ? rawSettings.voiceReadback
+        : Boolean(defaultState.settings?.voiceReadback)
     },
     excludedStimuli: Array.isArray(src.excludedStimuli) ? [...src.excludedStimuli] : [],
     customLabels: { ...(src.customLabels || {}) },

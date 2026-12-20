@@ -12,6 +12,13 @@ import {
   resolveEmotionPresentation
 } from '../js/kdef-pack.js';
 import {
+  parseVoiceCommand,
+  resolveParcelFromSpeech,
+  computeVoicePinCoords,
+  hasWakeWord,
+  VoiceDictationController
+} from '../js/voice-mapper.js';
+import {
   FS_DK_PARCEL_META,
   getFreeSurferSurface,
   formatFreeSurferLabel,
@@ -559,4 +566,168 @@ test('Trials CSV column 19 and Printable Report log KDEF Clause 2.2 stimulus IDs
   assert.ok(html.includes('&lt;AM01HAS&gt;'));
   assert.ok(!html.includes('<AM01HAS>'));
   assert.ok(html.includes('Lundqvist'));
+});
+
+test('parseVoiceCommand parses full neurosurgical stimulation dictations, medial SMA, and biopsy commands', () => {
+  const baseCtx = { hemisphere: 'left', activeTag: '1', currentMa: 2.0, depth: 'cortical', mapPins: [], triggerMode: 'ptt' };
+
+  const cmd1 = parseVoiceCommand('Tag two, parts opercularis, three point five milliamps, speech arrest', baseCtx);
+  assert.equal(cmd1.kind, 'map_site');
+  assert.equal(cmd1.tag, '2');
+  assert.equal(cmd1.parcelId, 'parsopercularis');
+  assert.equal(cmd1.fsLabel, 'lh-parsopercularis');
+  assert.equal(cmd1.surface, 'lateral');
+  assert.equal(cmd1.currentMa, 3.5);
+  assert.equal(cmd1.outcome, 'speech_arrest');
+  assert.equal(cmd1.depth, 'cortical');
+  assert.equal(cmd1.autoCommitEligible, true);
+
+  const cmd2 = parseVoiceCommand('Tag 4 medial SMA subcortical 4 mA motor arrest', baseCtx);
+  assert.equal(cmd2.kind, 'map_site');
+  assert.equal(cmd2.tag, '4');
+  assert.equal(cmd2.parcelId, 'superiorfrontal');
+  assert.equal(cmd2.fsLabel, 'lh-superiorfrontal');
+  assert.equal(cmd2.surface, 'medial');
+  assert.equal(cmd2.depth, 'subcortical');
+  assert.equal(cmd2.currentMa, 4.0);
+  assert.equal(cmd2.outcome, 'motor');
+
+  const cmd3 = parseVoiceCommand('Pin site bravo on angular gyrus', baseCtx);
+  assert.equal(cmd3.kind, 'map_site');
+  assert.equal(cmd3.tag, 'B');
+  assert.equal(cmd3.parcelId, 'inferiorparietal');
+  assert.equal(cmd3.outcome, null, 'pin-only utterance must not fabricate a trial outcome');
+
+  const cmd4 = parseVoiceCommand('Tag 1 precentral negative', baseCtx);
+  assert.equal(cmd4.kind, 'map_site');
+  assert.equal(cmd4.parcelId, 'precentral');
+  assert.equal(cmd4.outcome, 'normal');
+
+  const cmdMotorStripNeg = parseVoiceCommand('Tag 5 motor strip negative', baseCtx);
+  assert.equal(cmdMotorStripNeg.kind, 'map_site');
+  assert.equal(cmdMotorStripNeg.parcelId, 'precentral');
+  assert.equal(cmdMotorStripNeg.outcome, 'normal', '"motor strip" anatomy must not falsely trigger motor deficit');
+
+  const bio = parseVoiceCommand('Biopsy vial 2 enhancing core superior temporal', baseCtx);
+  assert.equal(bio.kind, 'biopsy');
+  assert.equal(bio.vialId, 'BIO-02');
+  assert.equal(bio.zone, 'enhancing_core');
+  assert.equal(bio.parcelId, 'superiortemporal');
+  assert.equal(bio.fsLabel, 'lh-superiortemporal');
+
+  const insp = parseVoiceCommand('Inspect paracentral', baseCtx);
+  assert.equal(insp.kind, 'inspect');
+  assert.equal(insp.parcelId, 'paracentral');
+  assert.equal(insp.surface, 'medial');
+
+  assert.equal(parseVoiceCommand('confirm', baseCtx).kind, 'confirm');
+  assert.equal(parseVoiceCommand('cancel', baseCtx).kind, 'cancel');
+  assert.equal(parseVoiceCommand('undo last', baseCtx).kind, 'undo');
+});
+
+test('parseVoiceCommand enforces wrong-side hemisphere lock, wake-word gating, and fuzzy confirmation guard', () => {
+  const leftCtx = { hemisphere: 'left', activeTag: '1', currentMa: 2.0, depth: 'cortical', mapPins: [], triggerMode: 'ptt' };
+
+  const wrongSide = parseVoiceCommand('Tag 2 right precentral motor arrest', leftCtx);
+  assert.equal(wrongSide.kind, 'hemisphere_mismatch');
+  assert.equal(wrongSide.dictatedHemisphere, 'right');
+  assert.equal(wrongSide.activeHemisphere, 'left');
+
+  const rightWard = parseVoiceCommand('Tag 2 supramarginal rightward neglect', { ...leftCtx, hemisphere: 'left' });
+  assert.equal(rightWard.kind, 'map_site', '"rightward" must not falsely trigger right-hemisphere lock');
+  assert.equal(rightWard.outcome, 'neglect');
+
+  const wakeCtx = { ...leftCtx, triggerMode: 'wake_word' };
+  assert.equal(hasWakeWord('bicycle'), false);
+  assert.equal(hasWakeWord('Map tag 2 pars opercularis'), true);
+  assert.equal(parseVoiceCommand('bicycle tree cutting', wakeCtx).kind, 'ignored_no_wake');
+  assert.equal(parseVoiceCommand('Map tag 3 Wernicke anomia', wakeCtx).kind, 'map_site');
+
+  // Fuzzy ASR typo ("precental") resolves parcel but drops below autoCommit threshold
+  const fuzzy = resolveParcelFromSpeech('precental');
+  assert.equal(fuzzy.parcelId, 'precentral');
+  assert.ok(fuzzy.confidence < 0.85, 'fuzzy typo must require manual confirmation');
+  const fuzzyCmd = parseVoiceCommand('Tag 2 precental speech arrest', leftCtx);
+  assert.equal(fuzzyCmd.kind, 'map_site');
+  assert.equal(fuzzyCmd.autoCommitEligible, false);
+});
+
+test('computeVoicePinCoords respects hemisphere polarity nudges and separates overlapping pins in same gyrus', () => {
+  const pBase = computeVoicePinCoords('left', 'lateral', 'parsopercularis', [], null);
+  const pAnt = computeVoicePinCoords('left', 'lateral', 'parsopercularis', [], 'anterior');
+  const pPost = computeVoicePinCoords('left', 'lateral', 'parsopercularis', [], 'posterior');
+  assert.ok(pAnt.x < pBase.x, 'left lateral anterior shifts left (smaller x)');
+  assert.ok(pPost.x > pBase.x, 'left lateral posterior shifts right (larger x)');
+
+  const rBase = computeVoicePinCoords('right', 'lateral', 'parsopercularis', [], null);
+  const rAnt = computeVoicePinCoords('right', 'lateral', 'parsopercularis', [], 'anterior');
+  assert.ok(rAnt.x > rBase.x, 'right lateral anterior shifts right (larger x)');
+
+  const existing = [{ id: 'p1', tag: '1', surface: 'lateral', x: pBase.x, y: pBase.y }];
+  const p2 = computeVoicePinCoords('left', 'lateral', 'parsopercularis', existing, null);
+  const dist = Math.hypot(p2.x - pBase.x, p2.y - pBase.y);
+  assert.ok(dist >= 12, `second pin in same gyrus must separate (dist=${dist.toFixed(1)})`);
+});
+
+test('normalizeLoadedState validates voiceTriggerMode, voiceAutoCommit, and voiceReadback settings', () => {
+  const def = {
+    caseInfo: { caseId: 'OR-V', hemisphere: 'left' },
+    settings: {
+      stimulusArtwork: 'standardized',
+      emotionArtwork: 'kdef_actors',
+      mapView: 'freesurfer',
+      fsSurface: 'both',
+      fsShowLabels: true,
+      voiceTriggerMode: 'ptt',
+      voiceAutoCommit: false,
+      voiceReadback: false
+    },
+    excludedStimuli: [], customLabels: {}, trials: [], mapPins: [], biopsies: [], seizures: []
+  };
+  const bad = normalizeLoadedState(def, {
+    settings: { voiceTriggerMode: 'always_hot', voiceAutoCommit: 'yes', voiceReadback: 1 }
+  });
+  assert.equal(bad.settings.voiceTriggerMode, 'ptt');
+  assert.equal(bad.settings.voiceAutoCommit, false);
+  assert.equal(bad.settings.voiceReadback, false);
+
+  const good = normalizeLoadedState(def, {
+    settings: { voiceTriggerMode: 'wake_word', voiceAutoCommit: true, voiceReadback: true }
+  });
+  assert.equal(good.settings.voiceTriggerMode, 'wake_word');
+  assert.equal(good.settings.voiceAutoCommit, true);
+  assert.equal(good.settings.voiceReadback, true);
+});
+
+test('VoiceDictationController pauses cleanly during 4s DES and auto-resumes wake-word mode afterwards', () => {
+  let startCount = 0;
+  let stopCount = 0;
+  class FakeSpeechRecognition {
+    start() {
+      startCount += 1;
+      this.onstart?.();
+    }
+    stop() {
+      stopCount += 1;
+      this.onend?.();
+    }
+  }
+  const ctrl = new VoiceDictationController();
+  ctrl.SpeechRecognitionCtor = FakeSpeechRecognition;
+  ctrl.asrMode = 'on_device';
+  ctrl.setTriggerMode('wake_word');
+
+  assert.equal(ctrl.start(), true);
+  assert.equal(startCount, 1);
+  assert.equal(ctrl.listening, true);
+
+  ctrl.pauseForStimulation();
+  assert.equal(stopCount, 1);
+  assert.equal(ctrl.pausedForStim, true);
+  assert.equal(ctrl.listening, false);
+
+  ctrl.resumeAfterStimulation();
+  assert.equal(ctrl.pausedForStim, false);
+  assert.equal(startCount, 2, 'wake-word mode auto-resumes after DES stops');
+  assert.equal(ctrl.listening, true);
 });
