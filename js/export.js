@@ -58,15 +58,32 @@ export function exportCaseJson(state) {
   triggerDownload(name, JSON.stringify(payload, null, 2), 'application/json');
 }
 
-export function exportDialectPackJson(state) {
-  const langCode = state.caseInfo.l1 || 'ne';
+export function buildDialectPackPayload(state) {
+  const langCode = state.caseInfo?.l1 || 'ne';
   const langMeta = LANGUAGES[langCode] || { code: langCode, name: langCode };
+  const l2Code = state.caseInfo?.l2 && state.caseInfo.l2 !== 'none' && state.caseInfo.l2 !== langCode
+    ? state.caseInfo.l2
+    : null;
   const overrides = {};
+  const secondaryOverrides = {};
+  const additionalLanguageOverrides = {};
+
   for (const [k, v] of Object.entries(state.customLabels || {})) {
-    if (k.startsWith(`${langCode}:`)) {
-      overrides[k.split(':')[1]] = v;
+    const sep = k.indexOf(':');
+    if (sep <= 0) continue;
+    const code = k.slice(0, sep);
+    const stimId = k.slice(sep + 1);
+    if (!stimId) continue;
+    if (code === langCode) {
+      overrides[stimId] = v;
+    } else if (l2Code && code === l2Code) {
+      secondaryOverrides[stimId] = v;
+    } else {
+      if (!additionalLanguageOverrides[code]) additionalLanguageOverrides[code] = {};
+      additionalLanguageOverrides[code][stimId] = v;
     }
   }
+
   const payload = {
     schema: 'OpenAwakeMap-DialectPack/1.0',
     exportedAt: new Date().toISOString(),
@@ -74,6 +91,19 @@ export function exportDialectPackJson(state) {
     contributorNotes: 'Verified pre-operatively by native speaker / clinical team. Submit via PR to js/stimuli.js or js/languages-standard.js.',
     customOverrides: overrides
   };
+  if (l2Code && Object.keys(secondaryOverrides).length > 0) {
+    payload.secondaryLanguage = LANGUAGES[l2Code] || { code: l2Code, name: l2Code };
+    payload.secondaryOverrides = secondaryOverrides;
+  }
+  if (Object.keys(additionalLanguageOverrides).length > 0) {
+    payload.additionalLanguageOverrides = additionalLanguageOverrides;
+  }
+  return payload;
+}
+
+export function exportDialectPackJson(state) {
+  const langCode = state.caseInfo?.l1 || 'ne';
+  const payload = buildDialectPackPayload(state);
   triggerDownload(`OpenAwakeMap_DialectPack_${safeSlug(langCode)}.json`, JSON.stringify(payload, null, 2), 'application/json');
 }
 

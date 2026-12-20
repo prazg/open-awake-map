@@ -449,8 +449,8 @@ export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
     <text x="616" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(90 616 215)" text-anchor="middle">${posteriorLabel}</text>
 
     <g ${transformGroup}>
-      <path d="M405 322c28-8 78-4 102 16 18 14 14 36-12 41-34 7-76-2-94-18z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
-      <path d="M368 330c4 18 14 38 22 50h26c-6-14-8-30-6-46z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
+      <path d="M405 320c28-8 78-4 102 15 18 13 14 31-12 35-34 6-76-2-94-16z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
+      <path d="M368 328c4 15 12 31 20 42h24c-5-12-7-25-5-39z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
       <path d="M108 264c-38-18-56-68-42-116 14-48 56-84 114-98 62-16 146-18 218-2 72 16 132 52 158 106 24 50 18 110-16 142-32 30-86 38-140 34-36-2-64 16-106 26-44 10-90 4-114-18-16-14-18-32-12-46-24 2-46-10-60-28z"
         fill="${brainFill}" stroke="${brainStroke}" stroke-width="4" stroke-linejoin="round"/>
       <ellipse cx="176" cy="232" rx="42" ry="26" fill="#ef4444" opacity="${printMode ? '0.09' : '0.13'}"/>
@@ -611,10 +611,30 @@ export function buildCompositeMapSvgMarkup(
 
 /**
  * Convert client pointer coordinates on an SVG element into SVG viewBox coordinates (0..640, 0..420).
+ * Uses SVG getScreenCTM() when available so CSS aspect-ratio letterboxing never skews pin placement.
  */
 export function clientToSvgCoords(svgEl, clientX, clientY) {
-  const rect = svgEl.getBoundingClientRect();
-  if (!rect.width || !rect.height) return { x: 320, y: 210 };
+  if (svgEl && typeof svgEl.createSVGPoint === 'function' && typeof svgEl.getScreenCTM === 'function') {
+    try {
+      const ctm = svgEl.getScreenCTM();
+      if (ctm && typeof ctm.inverse === 'function') {
+        const pt = svgEl.createSVGPoint();
+        pt.x = clientX;
+        pt.y = clientY;
+        const local = pt.matrixTransform(ctm.inverse());
+        if (Number.isFinite(local.x) && Number.isFinite(local.y)) {
+          return {
+            x: Math.max(40, Math.min(600, Math.round(local.x))),
+            y: Math.max(40, Math.min(375, Math.round(local.y)))
+          };
+        }
+      }
+    } catch {
+      // Fall back to bounding-box scaling below
+    }
+  }
+  const rect = svgEl?.getBoundingClientRect?.();
+  if (!rect || !rect.width || !rect.height) return { x: 320, y: 210 };
   const x = Math.round(((clientX - rect.left) / rect.width) * 640);
   const y = Math.round(((clientY - rect.top) / rect.height) * 420);
   return {

@@ -15,12 +15,6 @@
  *  - All 7 Facial Emotion labels (including Disgust)
  */
 
-export const STANDARD_LANGUAGE_GROUPS = [
-  { id: 'europe_americas', label: 'Europe & Americas (DuLIP / Standard Global)' },
-  { id: 'east_se_asia', label: 'East & Southeast Asia' },
-  { id: 'mena_africa', label: 'Middle East & Africa' }
-];
-
 export const STANDARD_LANGUAGES = {
   // Europe & Americas (Standard / DuLIP)
   nl:  { code: 'nl',  group: 'europe_americas', name: 'Dutch', native: 'Nederlands', region: 'Netherlands / Belgium (DuLIP Origin)', carrier: 'Dit is een...', dialectReview: false },

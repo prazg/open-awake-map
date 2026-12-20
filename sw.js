@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.6.0';
+const CACHE_NAME = 'open-awake-map-v2.6.1';
 const CORE_ASSETS = [
   './',
   './index.html',

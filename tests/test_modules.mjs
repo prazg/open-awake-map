@@ -9,7 +9,7 @@ import {
   renderStimulusVisual,
   getStimulusProvenance
 } from '../js/stimuli.js';
-import { ACTION_ITEMS, EMOTION_ITEMS, getEmotionLabel } from '../js/dulip-cognitive.js';
+import { ACTION_ITEMS, EMOTION_ITEMS, CALCULATION_TRIALS, getEmotionLabel } from '../js/dulip-cognitive.js';
 import {
   CURATED_KDEF_ACTORS,
   parseKdefFilename,
@@ -35,6 +35,7 @@ import {
   buildCorticalSvgMarkup,
   buildFreeSurferSvgMarkup,
   buildCompositeMapSvgMarkup,
+  clientToSvgCoords,
   normalizeLoadedState,
   upsertTagPin,
   clearPinsForHemisphereSwitch,
@@ -43,6 +44,7 @@ import {
 } from '../js/brain-map.js';
 import {
   buildCaseJsonPayload,
+  buildDialectPackPayload,
   buildTrialsCsvContent,
   buildBiopsiesCsvContent,
   renderPrintableReportHtml
@@ -862,4 +864,89 @@ test('Audit C6/I1/I2/I8/I9/D3/M8: malformed JSON safety, flat Mango SVG, unique 
     const actualCount = STIMULUS_ITEMS.filter((it) => pack.id === 'all' || it.packs.includes(pack.id)).length;
     assert.ok(pack.name.includes(`(${actualCount} items)`), `Pack "${pack.id}" name "${pack.name}" must match actual ${actualCount} items`);
   }
+});
+
+test('Audit C2.4/M7/M8: zero FreeSurfer alias collisions, CTM clientToSvgCoords, L2 dialect export & clean CALCULATION_TRIALS', () => {
+  // C2.4: Zero cross-parcel alias collisions in FS_DK_PARCEL_META
+  const seen = new Map();
+  for (const [id, meta] of Object.entries(FS_DK_PARCEL_META)) {
+    const phrases = new Set([
+      id,
+      String(meta.shortLabel || '').toLowerCase(),
+      ...(meta.medialShortLabel ? String(meta.medialShortLabel).toLowerCase().split('/') : []),
+      ...(meta.aliases || []).map((a) => String(a).toLowerCase())
+    ]);
+    for (const phrase of phrases) {
+      if (!phrase) continue;
+      if (!seen.has(phrase)) seen.set(phrase, []);
+      seen.get(phrase).push(id);
+    }
+  }
+  const collisions = Array.from(seen.entries()).filter(([, ids]) => ids.length > 1);
+  assert.deepEqual(collisions, [], `Expected zero cross-parcel alias collisions, found: ${JSON.stringify(collisions)}`);
+
+  // Verify disambiguated lateral vs medial Brodmann and Broca aliases
+  assert.equal(resolveParcelFromSpeech('BA6')?.parcelId, 'caudalmiddlefrontal');
+  assert.equal(resolveParcelFromSpeech('medial BA6')?.parcelId, 'superiorfrontal');
+  assert.equal(resolveParcelFromSpeech('BA8')?.parcelId, 'caudalmiddlefrontal');
+  assert.equal(resolveParcelFromSpeech('medial BA8')?.parcelId, 'superiorfrontal');
+  assert.equal(resolveParcelFromSpeech('BA7')?.parcelId, 'superiorparietal');
+  assert.equal(resolveParcelFromSpeech('medial BA7')?.parcelId, 'precuneus');
+  assert.equal(resolveParcelFromSpeech('BA11')?.parcelId, 'lateralorbitofrontal');
+  assert.equal(resolveParcelFromSpeech('medial BA11')?.parcelId, 'medialorbitofrontal');
+  assert.equal(resolveParcelFromSpeech('Broca')?.parcelId, 'parsopercularis');
+  assert.equal(resolveParcelFromSpeech('Broca anterior')?.parcelId, 'parstriangularis');
+  assert.equal(resolveParcelFromSpeech('inferior parietal')?.parcelId, 'inferiorparietal');
+
+  // M7: clientToSvgCoords honors getScreenCTM() under letterboxing and guards zero-width rect
+  const fakeLetterboxedSvg = {
+    createSVGPoint() {
+      return {
+        x: 0,
+        y: 0,
+        matrixTransform(inv) {
+          return { x: (this.x - inv.offsetX) * inv.scale, y: (this.y - inv.offsetY) * inv.scale };
+        }
+      };
+    },
+    getScreenCTM() {
+      return {
+        inverse() {
+          return { offsetX: 100, offsetY: 20, scale: 2 };
+        }
+      };
+    },
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 1000, height: 500 };
+    }
+  };
+  assert.deepEqual(clientToSvgCoords(fakeLetterboxedSvg, 200, 120), { x: 200, y: 200 });
+
+  const zeroRectSvg = {
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 0, height: 0 };
+    }
+  };
+  assert.deepEqual(clientToSvgCoords(zeroRectSvg, 50, 50), { x: 320, y: 210 });
+
+  // M7: CALCULATION_TRIALS has no unused dotsA/dotsB fields
+  for (const trial of CALCULATION_TRIALS) {
+    assert.equal('dotsA' in trial, false, `${trial.id} should not carry unused dotsA`);
+    assert.equal('dotsB' in trial, false, `${trial.id} should not carry unused dotsB`);
+  }
+
+  // M8: buildDialectPackPayload exports both L1 and L2 overrides
+  const dialectPayload = buildDialectPackPayload({
+    caseInfo: { l1: 'ne', l2: 'en' },
+    customLabels: {
+      'ne:pot': { text: 'भाँडो', phonetic: 'Bhando' },
+      'en:bucket': { text: 'Pail', phonetic: 'Pail' },
+      'hi:tree': { text: 'वृक्ष', phonetic: 'Vriksh' }
+    }
+  });
+  assert.equal(dialectPayload.language.code, 'ne');
+  assert.deepEqual(dialectPayload.customOverrides, { pot: { text: 'भाँडो', phonetic: 'Bhando' } });
+  assert.equal(dialectPayload.secondaryLanguage?.code, 'en');
+  assert.deepEqual(dialectPayload.secondaryOverrides, { bucket: { text: 'Pail', phonetic: 'Pail' } });
+  assert.deepEqual(dialectPayload.additionalLanguageOverrides, { hi: { tree: { text: 'वृक्ष', phonetic: 'Vriksh' } } });
 });

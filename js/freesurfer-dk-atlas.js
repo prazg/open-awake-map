@@ -23,8 +23,6 @@ export const FS_DK_PARCEL_META = {
       "sma",
       "supplementary motor",
       "pre-sma",
-      "ba6",
-      "ba8",
       "ba9"
     ]
   },
@@ -84,7 +82,6 @@ export const FS_DK_PARCEL_META = {
     "aliases": [
       "pars triangularis",
       "triangularis",
-      "broca",
       "anterior ifg",
       "ba45",
       "ptri"
@@ -127,7 +124,6 @@ export const FS_DK_PARCEL_META = {
       "medial orbitofrontal",
       "mofc",
       "vmPFC",
-      "ba11",
       "ba10"
     ]
   },
@@ -188,8 +184,7 @@ export const FS_DK_PARCEL_META = {
       "supramarginal",
       "supramarginal gyrus",
       "smg",
-      "ba40",
-      "inferior parietal"
+      "ba40"
     ]
   },
   "inferiorparietal": {
@@ -229,8 +224,7 @@ export const FS_DK_PARCEL_META = {
     "aliases": [
       "precuneus",
       "pcun",
-      "medial parietal",
-      "ba7"
+      "medial parietal"
     ]
   },
   "superiortemporal": {

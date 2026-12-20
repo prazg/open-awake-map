@@ -570,14 +570,14 @@ export const EXECUTIVE_TRIALS = [
 
 /* ==================== 6. COGNITIVE: WORKING MEMORY & CALCULATION (PARIETAL / AG) ==================== */
 export const CALCULATION_TRIALS = [
-  { id: 'calc-1', prompt: '7 + 5 = ?', answer: '12', dotsA: 7, dotsB: 5, op: '+', note: 'Simple addition (Left Angular Gyrus / IPS)' },
-  { id: 'calc-2', prompt: '15 − 6 = ?', answer: '9', dotsA: 0, dotsB: 0, op: '−', note: 'Subtraction across decade boundary' },
-  { id: 'calc-3', prompt: '8 + 6 = ?', answer: '14', dotsA: 8, dotsB: 6, op: '+', note: 'Addition with carry' },
-  { id: 'calc-4', prompt: '4 × 3 = ?', answer: '12', dotsA: 0, dotsB: 0, op: '×', note: 'Arithmetic fact retrieval (Angular Gyrus)' },
-  { id: 'calc-5', prompt: '20 − 7 = ?', answer: '13', dotsA: 0, dotsB: 0, op: '−', note: 'Working memory subtraction' },
-  { id: 'calc-6', prompt: 'Reverse:  4 — 7 — 2', answer: '2 — 7 — 4', dotsA: 0, dotsB: 0, op: 'rev', note: 'Backward Digit Span (Working Memory / DLPFC-Parietal)' },
-  { id: 'calc-7', prompt: 'Reverse:  9 — 3 — 6', answer: '6 — 3 — 9', dotsA: 0, dotsB: 0, op: 'rev', note: 'Backward Digit Span (3 digits)' },
-  { id: 'calc-8', prompt: 'Reverse:  5 — 1 — 8 — 3', answer: '3 — 8 — 1 — 5', dotsA: 0, dotsB: 0, op: 'rev', note: 'High-load Backward Span (4 digits)' }
+  { id: 'calc-1', prompt: '7 + 5 = ?', answer: '12', op: '+', note: 'Simple addition (Left Angular Gyrus / IPS)' },
+  { id: 'calc-2', prompt: '15 − 6 = ?', answer: '9', op: '−', note: 'Subtraction across decade boundary' },
+  { id: 'calc-3', prompt: '8 + 6 = ?', answer: '14', op: '+', note: 'Addition with carry' },
+  { id: 'calc-4', prompt: '4 × 3 = ?', answer: '12', op: '×', note: 'Arithmetic fact retrieval (Angular Gyrus)' },
+  { id: 'calc-5', prompt: '20 − 7 = ?', answer: '13', op: '−', note: 'Working memory subtraction' },
+  { id: 'calc-6', prompt: 'Reverse:  4 — 7 — 2', answer: '2 — 7 — 4', op: 'rev', note: 'Backward Digit Span (Working Memory / DLPFC-Parietal)' },
+  { id: 'calc-7', prompt: 'Reverse:  9 — 3 — 6', answer: '6 — 3 — 9', op: 'rev', note: 'Backward Digit Span (3 digits)' },
+  { id: 'calc-8', prompt: 'Reverse:  5 — 1 — 8 — 3', answer: '3 — 8 — 1 — 5', op: 'rev', note: 'High-load Backward Span (4 digits)' }
 ];
 
 // Verified MULTIMAP open-access standardized action drawings (BSD-3-Clause, BCBL)

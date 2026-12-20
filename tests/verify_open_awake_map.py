@@ -263,8 +263,8 @@ def main() -> int:
         "Missing BYO KDEF/AKDEF UI controls in index.html",
     )
     check(
-        all(tok in html for tok in ('id="voice-dock"', 'id="btn-voice-mic"', 'id="input-voice-command"', 'id="voice-preview-banner"', 'id="btn-voice-undo"', 'id="voice-privacy-pill"')),
-        "Surgeon Voice Dictation Dock, command bar, preview banner & privacy pill present in index.html",
+        all(tok in html for tok in ('id="voice-dock"', 'id="btn-voice-mic"', 'id="input-voice-command"', 'id="voice-preview-banner"', 'id="btn-voice-open-map"', 'id="btn-voice-undo"', 'id="voice-privacy-pill"')),
+        "Surgeon Voice Dictation Dock, command bar, preview banner, Open Map shortcut & privacy pill present in index.html",
         "Missing Surgeon Voice Dictation Dock UI controls in index.html",
     )
     check(
@@ -295,9 +295,12 @@ def main() -> int:
 
     app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
     check(
-        "elementsFromPoint" in app_js and app_js.count("updateRoiInspector(null)") >= 3 and app_js.count("runtime.pendingBiopsyCoords = null") >= 4,
-        "js/app.js resets pendingBiopsyCoords & ROI inspector across case switches and resolves parcels under pins",
-        "js/app.js missing elementsFromPoint fallback or pendingBiopsyCoords/ROI inspector resets",
+        "elementsFromPoint" in app_js and app_js.count("updateRoiInspector(null)") >= 3
+        and "pendingBiopsyCoords" not in app_js
+        and 'class="b-toggle-btn"' in app_js
+        and 'role="button"' not in app_js,
+        "js/app.js resolves parcels under pins, removes vestigial pendingBiopsyCoords, and uses non-nested WCAG baseline buttons",
+        "js/app.js missing elementsFromPoint/ROI resets, still has vestigial pendingBiopsyCoords, or uses nested role=button on baseline cards",
     )
 
     atlas_js = (ROOT / "js" / "freesurfer-dk-atlas.js").read_text(encoding="utf-8")
@@ -323,14 +326,14 @@ def main() -> int:
     uncached_stim = [p for p in referenced_stim if p not in sw_assets]
     nav_guard_ok = "event.request.mode === 'navigate'" in sw
     check(
-        "open-awake-map-v2.6.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        "open-awake-map-v2.6.1" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
         and "./js/voice-mapper.js" in sw_assets and "./js/patient.js" in sw_assets and "./assets/icon-512.png" in sw_assets
         and nav_guard_ok
         and not any("kdef-local" in a.lower() for a in sw_assets)
         and "kdef-local" in sw
         and not missing_ref_files and not uncached_stim,
-        f"sw.js v2.6.0 precaches all PWA modules, icon-512 & {len(referenced_stim)} public PNGs with navigate-only fallback and kdef-local exclusion",
-        f"SW precache mismatch: v2.6.0={'open-awake-map-v2.6.0' in sw}, patient_js={'./js/patient.js' in sw_assets}, icon512={'./assets/icon-512.png' in sw_assets}, nav_guard={nav_guard_ok}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+        f"sw.js v2.6.1 precaches all PWA modules, icon-512 & {len(referenced_stim)} public PNGs with navigate-only fallback and kdef-local exclusion",
+        f"SW precache mismatch: v2.6.1={'open-awake-map-v2.6.1' in sw}, patient_js={'./js/patient.js' in sw_assets}, icon512={'./assets/icon-512.png' in sw_assets}, nav_guard={nav_guard_ok}, missing_files={missing_ref_files}, uncached={uncached_stim}",
     )
 
     sec_text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
@@ -347,9 +350,10 @@ def main() -> int:
         "README.md contains stale 1,976 label count instead of 2,028",
     )
     check(
-        "node --test tests/test_modules.mjs" in pages_yml and "verify_open_awake_map.py" in pages_yml,
-        "GitHub Pages CI workflow runs both Python verification gate and Node unit tests",
-        "pages.yml missing node --test tests/test_modules.mjs CI gate",
+        "node --test tests/test_modules.mjs" in pages_yml and "verify_open_awake_map.py" in pages_yml
+        and "path: '_site'" in pages_yml and "rm -rf _site/assets/stimuli/kdef-local" in pages_yml,
+        "GitHub Pages CI workflow runs Python + Node gates and uploads clean staged _site PWA artifact",
+        "pages.yml missing Node tests or clean _site staging artifact hygiene",
     )
 
     refs_js = (ROOT / "js" / "references.js").read_text(encoding="utf-8")

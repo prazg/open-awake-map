@@ -156,7 +156,6 @@ const runtime = {
   seizureInterval: null,
   mapMode: 'tag',
   inspectedParcelId: null,
-  pendingBiopsyCoords: null,
   pendingVoiceCmd: null,
   voiceUndoStack: [],
   deferredInstallPrompt: null
@@ -348,7 +347,6 @@ function initSetupControls() {
     }
 
     state.caseInfo.hemisphere = nextHemi;
-    runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
     clearVoicePreview();
     runtime.voiceUndoStack = [];
@@ -530,7 +528,6 @@ function initSetupControls() {
     runtime.bisectionDeviationPct = null;
     runtime.executiveIndex = 0;
     runtime.calculationIndex = 0;
-    runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
     runtime.emotionStep = 0;
     runtime.emotionIndex = 0;
@@ -638,18 +635,19 @@ function renderBaselineGrid() {
     const isCustom = Boolean(state.customLabels?.[`${langCode}:${item.id}`]);
     const prov = getStimulusProvenance(item, artMode);
     return `
-      <div class="baseline-item ${isExcluded ? 'excluded' : ''}" data-stim-id="${item.id}" role="button" tabindex="0" title="${escapeHtml(prov.detail)}">
-        <button type="button" class="b-edit-btn" data-edit-stim="${item.id}" title="Edit local dialect word pre-op">✎</button>
-        <span class="b-badge">${isExcluded ? 'EXCL' : (isCustom ? '✓ LOC' : '✓ OK')}</span>
-        <span class="b-src-chip ${prov.isStandardized ? 'src-std' : ''}">${prov.shortCode}</span>
-        ${renderStimulusVisual(item, artMode, { alt: lbl.text })}
-        <span class="b-name">${escapeHtml(lbl.text)}</span>
+      <div class="baseline-item ${isExcluded ? 'excluded' : ''}" data-stim-id="${item.id}">
+        <button type="button" class="b-toggle-btn" data-stim-id="${item.id}" aria-pressed="${!isExcluded}" title="${escapeHtml(prov.detail)}">
+          <span class="b-badge">${isExcluded ? 'EXCL' : (isCustom ? '✓ LOC' : '✓ OK')}</span>
+          <span class="b-src-chip ${prov.isStandardized ? 'src-std' : ''}">${prov.shortCode}</span>
+          ${renderStimulusVisual(item, artMode, { alt: lbl.text })}
+          <span class="b-name">${escapeHtml(lbl.text)}</span>
+        </button>
+        <button type="button" class="b-edit-btn" data-edit-stim="${item.id}" aria-label="Edit local dialect word for ${escapeHtml(item.labels.en.text)}" title="Edit local dialect word pre-op">✎</button>
       </div>`;
   }).join('');
 
   grid.querySelectorAll('.b-edit-btn').forEach((editBtn) => {
-    editBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
+    editBtn.addEventListener('click', () => {
       const id = editBtn.dataset.editStim;
       const item = getStimulusById(id);
       const current = getLabel(item, langCode, state.customLabels);
@@ -670,9 +668,9 @@ function renderBaselineGrid() {
     });
   });
 
-  grid.querySelectorAll('.baseline-item').forEach((card) => {
-    const toggleCard = () => {
-      const id = card.dataset.stimId;
+  grid.querySelectorAll('.b-toggle-btn').forEach((toggleBtn) => {
+    toggleBtn.addEventListener('click', () => {
+      const id = toggleBtn.dataset.stimId;
       const set = new Set(state.excludedStimuli || []);
       if (set.has(id)) {
         set.delete(id);
@@ -687,14 +685,6 @@ function renderBaselineGrid() {
       saveState();
       rebuildActiveDeck(true);
       renderBaselineGrid();
-    };
-    card.addEventListener('click', toggleCard);
-    card.addEventListener('keydown', (e) => {
-      if (e.target !== card) return;
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleCard();
-      }
     });
   });
 }
@@ -1589,7 +1579,6 @@ function renderCorticalMap() {
           existing.surface = surface;
           existing.fsParcel = fsParcel;
           existing.fsParcelName = fsParcelName;
-          runtime.pendingBiopsyCoords = null;
           saveState();
           renderCorticalMap();
           renderBiopsyList();
@@ -1651,7 +1640,7 @@ function addBiopsyFromForm(coords = null) {
   const notesInput = document.getElementById('bio-notes');
 
   const vialId = vialInput.value.trim() || nextVialId();
-  const pt = coords || runtime.pendingBiopsyCoords;
+  const pt = coords;
 
   const entry = {
     id: `bio-${Date.now()}`,
@@ -1672,7 +1661,6 @@ function addBiopsyFromForm(coords = null) {
   };
 
   state.biopsies.push(entry);
-  runtime.pendingBiopsyCoords = null;
   saveState();
 
   vialInput.value = nextVialId();
@@ -1960,7 +1948,6 @@ function bindGlobalEvents() {
         document.getElementById('seizure-banner')?.classList.add('hidden');
 
         state = nextState;
-        runtime.pendingBiopsyCoords = null;
         runtime.inspectedParcelId = null;
         clearVoicePreview();
         runtime.voiceUndoStack = [];
@@ -2115,21 +2102,25 @@ function updateVoiceUndoBtn() {
 function clearVoicePreview() {
   runtime.pendingVoiceCmd = null;
   const banner = document.getElementById('voice-preview-banner');
+  const openMapBtn = document.getElementById('btn-voice-open-map');
   if (banner) {
     banner.classList.add('hidden');
     banner.classList.remove('is-error');
   }
+  if (openMapBtn) openMapBtn.classList.add('hidden');
 }
 
-function showVoicePreviewBanner(htmlText, { isError = false, canConfirm = true } = {}) {
+function showVoicePreviewBanner(htmlText, { isError = false, canConfirm = true, canOpenMap = false } = {}) {
   const banner = document.getElementById('voice-preview-banner');
   const txt = document.getElementById('voice-preview-text');
   const confirmBtn = document.getElementById('btn-voice-confirm');
+  const openMapBtn = document.getElementById('btn-voice-open-map');
   if (!banner || !txt) return;
   banner.classList.remove('hidden');
   banner.classList.toggle('is-error', isError);
   txt.innerHTML = htmlText;
   if (confirmBtn) confirmBtn.classList.toggle('hidden', !canConfirm);
+  if (openMapBtn) openMapBtn.classList.toggle('hidden', !canOpenMap);
 }
 
 function formatVoicePreviewSummary(cmd) {
@@ -2412,6 +2403,13 @@ function handleVoiceTranscript(transcript, fromCommandBar = false) {
     audio.playVoiceCommit();
     const inspMeta = getFreeSurferParcelMeta(cmd.parcelId);
     const inspHint = inspMeta?.eloquentHint ? ` • ${inspMeta.eloquentHint}` : '';
+    const surfLabel = cmd.surface === 'medial' ? 'Medial' : 'Lateral';
+    if (runtime.activeTab !== 'cortex') {
+      showVoicePreviewBanner(
+        `<strong>ROI Inspect:</strong> <code>${escapeHtml(cmd.fsLabel)}</code> (${surfLabel}) — ${escapeHtml(cmd.fsParcelName)}${escapeHtml(inspHint)}`,
+        { isError: false, canConfirm: false, canOpenMap: true }
+      );
+    }
     showToast(`Inspecting ${cmd.fsLabel} (${cmd.surface}) — ${cmd.fsParcelName}${inspHint}`);
     return;
   }
@@ -2526,6 +2524,10 @@ function initVoiceDock() {
 
   document.getElementById('btn-voice-confirm')?.addEventListener('click', () => {
     if (runtime.pendingVoiceCmd) commitVoiceCommand(runtime.pendingVoiceCmd);
+  });
+  document.getElementById('btn-voice-open-map')?.addEventListener('click', () => {
+    clearVoicePreview();
+    switchTab('cortex');
   });
   document.getElementById('btn-voice-cancel')?.addEventListener('click', clearVoicePreview);
   document.getElementById('btn-voice-undo')?.addEventListener('click', undoLastVoiceAction);
