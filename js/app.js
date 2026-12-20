@@ -35,8 +35,15 @@ import {
   BIOPSY_ZONES,
   summarizeTagStats,
   buildCorticalSvgMarkup,
+  buildFreeSurferSvgMarkup,
+  normalizeLoadedState,
+  upsertTagPin,
+  clearPinsForHemisphereSwitch,
+  getMedialPinCount,
+  resolvePinByTag,
   clientToSvgCoords
 } from './brain-map.js';
+import { getFreeSurferParcelMeta } from './freesurfer-dk-atlas.js';
 import {
   exportCaseJson,
   exportDialectPackJson,
@@ -70,7 +77,10 @@ function createDefaultState() {
       literacyFree: true,
       autoAdvance: true,
       showExaminerCue: true,
-      stageTheme: 'light'
+      stageTheme: 'light',
+      mapView: 'freesurfer',
+      fsSurface: 'both',
+      fsShowLabels: true
     },
     excludedStimuli: [],
     customLabels: {},
@@ -86,13 +96,7 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
-    return {
-      ...createDefaultState(),
-      ...parsed,
-      caseInfo: { ...createDefaultState().caseInfo, ...(parsed.caseInfo || {}) },
-      settings: { ...createDefaultState().settings, ...(parsed.settings || {}) },
-      customLabels: { ...(parsed.customLabels || {}) }
-    };
+    return normalizeLoadedState(createDefaultState(), parsed);
   } catch {
     return createDefaultState();
   }
@@ -128,6 +132,7 @@ const runtime = {
   seizureStartTime: 0,
   seizureInterval: null,
   mapMode: 'tag',
+  inspectedParcelId: null,
   pendingBiopsyCoords: null,
   deferredInstallPrompt: null
 };
@@ -288,9 +293,28 @@ function initSetupControls() {
     saveState();
   });
   document.getElementById('select-hemisphere').addEventListener('change', (e) => {
-    state.caseInfo.hemisphere = e.target.value;
+    const nextHemi = e.target.value;
+    const pinnedTags = (state.mapPins || []).length;
+    const pinnedBios = (state.biopsies || []).filter((b) => typeof b.x === 'number' || b.fsParcel).length;
+    const totalPinned = pinnedTags + pinnedBios;
+
+    if (totalPinned > 0 && nextHemi !== state.caseInfo.hemisphere) {
+      const ok = confirm(
+        `Switching operative hemisphere will clear ${totalPinned} placed map pin(s) and biopsy map coordinates to prevent wrong-sided anatomical ROI labels. Stimulation trial logs and biopsy vial records will be preserved (unpinned). Continue?`
+      );
+      if (!ok) {
+        e.target.value = state.caseInfo.hemisphere;
+        return;
+      }
+      clearPinsForHemisphereSwitch(state);
+      showToast(`Switched to ${nextHemi.toUpperCase()} hemisphere; cleared ${totalPinned} placed pin(s).`);
+    }
+
+    state.caseInfo.hemisphere = nextHemi;
+    runtime.inspectedParcelId = null;
     saveState();
     renderCorticalMap();
+    renderBiopsyList();
     renderProtocolAdvisor();
   });
   document.getElementById('select-region').addEventListener('change', (e) => {
@@ -1070,15 +1094,152 @@ function renderRecentTrials() {
 }
 
 /* ==================== TAB 3: CORTICAL MAP & BIOPSY VIALS ==================== */
+function updateRoiInspector(parcelId, fsLabel, surface) {
+  const txt = document.getElementById('roi-inspector-text');
+  if (!txt) return;
+  if (!parcelId) {
+    txt.textContent = 'Hover any gyrus (or use 🔍 Inspect ROI on touch tablets) to identify FreeSurfer Desikan-Killiany parcels and tract correlations.';
+    return;
+  }
+  const meta = getFreeSurferParcelMeta(parcelId);
+  const surfTag = surface === 'medial' ? 'Medial' : 'Lateral';
+  if (!meta) {
+    txt.textContent = `${fsLabel || parcelId} (${surfTag})`;
+    return;
+  }
+  txt.innerHTML = `<strong>${escapeHtml(fsLabel || parcelId)}</strong> — ${escapeHtml(meta.name)} <span class="muted-sm">[${surfTag}] • ${escapeHtml(meta.eloquentHint)}</span>`;
+}
+
 function renderCorticalMap() {
   const container = document.getElementById('cortical-map-container');
-  container.innerHTML = buildCorticalSvgMarkup(state, { printMode: false });
+  const mapCard = document.getElementById('map-card');
+  const mapView = state.settings.mapView || 'freesurfer';
+  const fsSurface = state.settings.fsSurface || 'both';
+  const showLabels = state.settings.fsShowLabels ?? true;
+
+  if (mapCard) mapCard.classList.toggle('wide-mode', mapView === 'both');
+
+  // Sync Atlas toolbar button states
+  document.querySelectorAll('[data-map-view]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.mapView === mapView);
+  });
+  const surfCtrl = document.getElementById('fs-surface-controls');
+  if (surfCtrl) surfCtrl.classList.toggle('hidden', mapView === 'schematic');
+  document.querySelectorAll('[data-fs-surface]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.fsSurface === fsSurface);
+  });
+  const lblBtn = document.getElementById('btn-fs-labels');
+  if (lblBtn) {
+    lblBtn.classList.toggle('hidden', mapView === 'schematic');
+    lblBtn.textContent = showLabels ? 'Labels: On' : 'Labels: Off';
+  }
+
+  // Medial pin visibility notice when medial surface is currently hidden
+  const medialCount = getMedialPinCount(state);
+  const medialVisible = mapView !== 'schematic' && (fsSurface === 'medial' || fsSurface === 'both');
+  const medNotice = document.getElementById('medial-pin-notice');
+  if (medNotice) {
+    const showNotice = medialCount > 0 && !medialVisible;
+    medNotice.classList.toggle('hidden', !showNotice);
+    if (showNotice) {
+      medNotice.textContent = `${medialCount} medial pin${medialCount === 1 ? '' : 's'} — View Medial →`;
+    }
+  }
+
+  // Build 1-, 2-, or 3-panel SVG layout
+  const panels = [];
+  if (mapView === 'schematic') {
+    panels.push({
+      cls: 'map-panel-item',
+      svg: buildCorticalSvgMarkup(state, { printMode: false })
+    });
+  } else if (mapView === 'freesurfer') {
+    if (fsSurface === 'lateral' || fsSurface === 'both') {
+      panels.push({
+        cls: 'map-panel-item',
+        svg: buildFreeSurferSvgMarkup(state, {
+          surface: 'lateral',
+          printMode: false,
+          showLabels,
+          activeParcelId: runtime.inspectedParcelId
+        })
+      });
+    }
+    if (fsSurface === 'medial' || fsSurface === 'both') {
+      panels.push({
+        cls: 'map-panel-item',
+        svg: buildFreeSurferSvgMarkup(state, {
+          surface: 'medial',
+          printMode: false,
+          showLabels,
+          activeParcelId: runtime.inspectedParcelId
+        })
+      });
+    }
+  } else {
+    // mapView === 'both' (Schematic + FreeSurfer)
+    panels.push({
+      cls: 'map-panel-item',
+      svg: buildCorticalSvgMarkup(state, { printMode: false })
+    });
+    if (fsSurface === 'lateral' || fsSurface === 'both') {
+      panels.push({
+        cls: 'map-panel-item',
+        svg: buildFreeSurferSvgMarkup(state, {
+          surface: 'lateral',
+          printMode: false,
+          showLabels,
+          activeParcelId: runtime.inspectedParcelId
+        })
+      });
+    }
+    if (fsSurface === 'medial' || fsSurface === 'both') {
+      panels.push({
+        cls: fsSurface === 'both' ? 'map-panel-item map-panel-medial-row' : 'map-panel-item',
+        svg: buildFreeSurferSvgMarkup(state, {
+          surface: 'medial',
+          printMode: false,
+          showLabels,
+          activeParcelId: runtime.inspectedParcelId
+        })
+      });
+    }
+  }
+
+  const gridClass = panels.length === 1 ? 'panels-1' : (panels.length === 2 ? 'panels-2' : 'panels-3');
+  container.className = `cortical-map-container ${gridClass} mode-${runtime.mapMode}`;
+  container.innerHTML = panels.map((p) => `<div class="${p.cls}">${p.svg}</div>`).join('');
+
+  const inspectorBar = document.getElementById('roi-inspector-bar');
+  if (inspectorBar) inspectorBar.classList.toggle('hidden', mapView === 'schematic');
+
   updateMapInstruction();
 
-  const svgEl = container.querySelector('#cortical-svg');
-  if (svgEl) {
+  container.querySelectorAll('.interactive-brain-svg').forEach((svgEl) => {
+    const mapKind = svgEl.dataset.mapKind || 'schematic';
+    const surface = svgEl.dataset.surface === 'medial' ? 'medial' : 'lateral';
+
+    svgEl.addEventListener('mouseover', (e) => {
+      const parcelEl = e.target.closest?.('.fs-parcel');
+      if (parcelEl) {
+        updateRoiInspector(parcelEl.dataset.fsParcel, parcelEl.dataset.fsLabel, parcelEl.dataset.fsSurface || surface);
+      }
+    });
+
     svgEl.addEventListener('click', (e) => {
-      const pinNode = e.target.closest('.map-pin-node');
+      const pinNode = e.target.closest?.('.map-pin-node');
+      const parcelEl = e.target.closest?.('.fs-parcel');
+
+      if (runtime.mapMode === 'inspect') {
+        if (parcelEl) {
+          runtime.inspectedParcelId = parcelEl.dataset.fsParcel;
+          updateRoiInspector(parcelEl.dataset.fsParcel, parcelEl.dataset.fsLabel, parcelEl.dataset.fsSurface || surface);
+          container.querySelectorAll('.fs-parcel.is-active').forEach((el) => el.classList.remove('is-active'));
+          parcelEl.classList.add('is-active');
+        }
+        return;
+      }
+
       if (runtime.mapMode === 'delete' && pinNode) {
         const type = pinNode.dataset.pinType;
         const id = pinNode.dataset.pinId;
@@ -1087,7 +1248,13 @@ function renderCorticalMap() {
           showToast('Removed cortical tag pin.');
         } else if (type === 'biopsy') {
           const bio = state.biopsies.find((b) => b.id === id);
-          if (bio) { delete bio.x; delete bio.y; }
+          if (bio) {
+            delete bio.x;
+            delete bio.y;
+            delete bio.surface;
+            delete bio.fsParcel;
+            delete bio.fsParcelName;
+          }
           showToast('Cleared biopsy pin coordinates (vial remains in manifest).');
         }
         saveState();
@@ -1099,42 +1266,52 @@ function renderCorticalMap() {
       if (runtime.mapMode === 'delete') return;
 
       const { x, y } = clientToSvgCoords(svgEl, e.clientX, e.clientY);
+      let fsParcel = null;
+      let fsParcelName = null;
+      if (mapKind === 'freesurfer' && parcelEl) {
+        fsParcel = parcelEl.dataset.fsLabel || null;
+        const meta = getFreeSurferParcelMeta(parcelEl.dataset.fsParcel);
+        fsParcelName = meta ? meta.name : fsParcel;
+        runtime.inspectedParcelId = parcelEl.dataset.fsParcel;
+        updateRoiInspector(parcelEl.dataset.fsParcel, fsParcel, surface);
+      }
 
       if (runtime.mapMode === 'tag') {
-        const existing = state.mapPins.find((p) => p.tag === runtime.activeTag);
-        if (existing) {
-          existing.x = x;
-          existing.y = y;
-          existing.depth = runtime.depth;
-        } else {
-          state.mapPins.push({
-            id: `pin-${Date.now()}`,
-            tag: runtime.activeTag,
-            depth: runtime.depth,
-            x,
-            y
-          });
-        }
+        upsertTagPin(state, {
+          tag: runtime.activeTag,
+          depth: runtime.depth,
+          surface,
+          x,
+          y,
+          fsParcel,
+          fsParcelName
+        });
         saveState();
         renderCorticalMap();
-        showToast(`Placed Tag ${runtime.activeTag} on cortical map.`);
+        showToast(fsParcel
+          ? `Placed Tag ${runtime.activeTag} on ${fsParcel} (${surface}).`
+          : `Placed Tag ${runtime.activeTag} on cortical map (${surface}).`);
       } else if (runtime.mapMode === 'biopsy') {
-        runtime.pendingBiopsyCoords = { x, y };
+        const coordsObj = { x, y, surface, fsParcel, fsParcelName };
+        runtime.pendingBiopsyCoords = coordsObj;
         const vialId = document.getElementById('bio-vial-id').value.trim() || nextVialId();
         const existing = state.biopsies.find((b) => b.vialId === vialId);
         if (existing) {
           existing.x = x;
           existing.y = y;
+          existing.surface = surface;
+          existing.fsParcel = fsParcel;
+          existing.fsParcelName = fsParcelName;
           saveState();
           renderCorticalMap();
           renderBiopsyList();
-          showToast(`Pinned ${vialId} at (${x}, ${y}).`);
+          showToast(fsParcel ? `Pinned ${vialId} at ${fsParcel} (${surface}).` : `Pinned ${vialId} at (${x}, ${y}).`);
         } else {
-          addBiopsyFromForm({ x, y });
+          addBiopsyFromForm(coordsObj);
         }
       }
     });
-  }
+  });
 
   const stats = summarizeTagStats(state.trials);
   const chipsEl = document.getElementById('tag-summary-chips');
@@ -1142,20 +1319,26 @@ function renderCorticalMap() {
   if (!entries.length) {
     chipsEl.innerHTML = '<span class="muted-sm">No stimulation trials yet. Run trials in Tab 2 to populate tag eloquence badges.</span>';
   } else {
-    chipsEl.innerHTML = entries.map((st) => `
-      <span class="summary-chip ${st.confirmedEloquent ? 'eloquent' : ''}">
-        Tag ${escapeHtml(st.tag)}: ${st.positives}/${st.total} (${st.maxCurrent.toFixed(1)} mA) ${st.confirmedEloquent ? '★ ELOQUENT' : ''}
-      </span>`).join('');
+    chipsEl.innerHTML = entries.map((st) => {
+      const pin = resolvePinByTag(state, st.tag);
+      const roiPart = pin?.fsParcel ? ` [${escapeHtml(pin.fsParcel)}]` : '';
+      return `
+        <span class="summary-chip ${st.confirmedEloquent ? 'eloquent' : ''}">
+          Tag ${escapeHtml(st.tag)}${roiPart}: ${st.positives}/${st.total} (${st.maxCurrent.toFixed(1)} mA) ${st.confirmedEloquent ? '★ ELOQUENT' : ''}
+        </span>`;
+    }).join('');
   }
 }
 
 function updateMapInstruction() {
   const el = document.getElementById('map-instruction');
   if (runtime.mapMode === 'tag') {
-    el.innerHTML = `Tap on the hemisphere to place active <strong>Tag ${escapeHtml(runtime.activeTag)}</strong> (${escapeHtml(runtime.depth)}). Switch active tag in Tab 2.`;
+    el.innerHTML = `Tap on the hemisphere to place active <strong>Tag ${escapeHtml(runtime.activeTag)}</strong> (${escapeHtml(runtime.depth)}). FreeSurfer clicks auto-log anatomical ROI.`;
   } else if (runtime.mapMode === 'biopsy') {
     const vid = document.getElementById('bio-vial-id').value.trim() || nextVialId();
     el.innerHTML = `Tap on the hemisphere to log &amp; spatially pin biopsy vial <strong>${escapeHtml(vid)}</strong>.`;
+  } else if (runtime.mapMode === 'inspect') {
+    el.innerHTML = 'Tap any FreeSurfer gyrus to inspect its anatomical ROI &amp; eloquent tract correlation without placing or moving pins.';
   } else {
     el.innerHTML = 'Tap any placed tag circle or biopsy diamond to remove it from the diagram.';
   }
@@ -1186,7 +1369,13 @@ function addBiopsyFromForm(coords = null) {
     fixative: fixSel.value,
     nearestTag: nearestInput.value.trim(),
     notes: notesInput.value.trim(),
-    ...(pt ? { x: pt.x, y: pt.y } : {})
+    ...(pt ? {
+      x: pt.x,
+      y: pt.y,
+      surface: pt.surface || 'lateral',
+      fsParcel: pt.fsParcel || null,
+      fsParcelName: pt.fsParcelName || null
+    } : {})
   };
 
   state.biopsies.push(entry);
@@ -1196,7 +1385,9 @@ function addBiopsyFromForm(coords = null) {
   vialInput.value = nextVialId();
   notesInput.value = '';
   document.getElementById('bio-coord-status').textContent = pt
-    ? `Saved ${vialId} with cortical coordinates (${pt.x}, ${pt.y}).`
+    ? (pt.fsParcel
+        ? `Saved ${vialId} at ${pt.fsParcel} (${pt.surface || 'lateral'}).`
+        : `Saved ${vialId} with cortical coordinates (${pt.x}, ${pt.y}).`)
     : `Saved ${vialId}. Switch map to "Place Biopsy Vial" to pin next vial.`;
 
   renderCorticalMap();
@@ -1215,13 +1406,16 @@ function renderBiopsyList() {
 
   list.innerHTML = state.biopsies.slice().reverse().map((b) => {
     const z = BIOPSY_ZONES[b.zone] || BIOPSY_ZONES.enhancing_core;
-    const coordStr = typeof b.x === 'number' ? `Pinned (${b.x}, ${b.y})` : 'Unpinned';
+    const surfPart = b.surface === 'medial' ? 'medial' : 'lateral';
+    const coordStr = typeof b.x === 'number'
+      ? (b.fsParcel ? `${b.fsParcel} (${surfPart})` : `Pinned (${b.x}, ${b.y})`)
+      : 'Unpinned';
     const warn = b.fixative === 'unbuffered_formalin' ? ' • ⚠ Unbuffered Formalin' : '';
     return `
       <div class="biopsy-item" style="border-left-color:${z.color}">
         <div>
           <strong>${escapeHtml(b.vialId)}</strong> — ${escapeHtml(z.label)}
-          <div class="muted-sm">${escapeHtml(b.adjunctStatus)} • ${coordStr}${b.nearestTag ? ` • Near ${escapeHtml(b.nearestTag)}` : ''}${warn}</div>
+          <div class="muted-sm">${escapeHtml(b.adjunctStatus)} • ${escapeHtml(coordStr)}${b.nearestTag ? ` • Near ${escapeHtml(b.nearestTag)}` : ''}${warn}</div>
           ${b.notes ? `<div class="muted-sm">${escapeHtml(b.notes)}</div>` : ''}
         </div>
         <button type="button" class="btn btn-xs btn-outline btn-danger-text" data-del-bio="${escapeHtml(b.id)}" title="Remove vial">✕</button>
@@ -1392,8 +1586,39 @@ function bindGlobalEvents() {
     btn.addEventListener('click', () => {
       runtime.mapMode = btn.dataset.mapMode;
       document.querySelectorAll('[data-map-mode]').forEach((b) => b.classList.toggle('active', b === btn));
-      updateMapInstruction();
+      renderCorticalMap();
     });
+  });
+
+  document.querySelectorAll('[data-map-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.mapView = btn.dataset.mapView;
+      saveState();
+      renderCorticalMap();
+    });
+  });
+
+  document.querySelectorAll('[data-fs-surface]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.fsSurface = btn.dataset.fsSurface;
+      saveState();
+      renderCorticalMap();
+    });
+  });
+
+  document.getElementById('btn-fs-labels').addEventListener('click', () => {
+    state.settings.fsShowLabels = !(state.settings.fsShowLabels ?? true);
+    saveState();
+    renderCorticalMap();
+  });
+
+  document.getElementById('medial-pin-notice').addEventListener('click', () => {
+    if (state.settings.mapView === 'schematic') {
+      state.settings.mapView = 'freesurfer';
+    }
+    state.settings.fsSurface = 'both';
+    saveState();
+    renderCorticalMap();
   });
 
   document.getElementById('bio-fixative').addEventListener('change', (e) => {
@@ -1425,17 +1650,13 @@ function bindGlobalEvents() {
         if (!imported.caseInfo || !Array.isArray(imported.trials)) {
           throw new Error('Invalid OpenAwakeMap JSON format');
         }
-        state = {
-          ...createDefaultState(),
-          ...imported,
-          caseInfo: { ...createDefaultState().caseInfo, ...imported.caseInfo },
-          settings: { ...createDefaultState().settings, ...(imported.settings || {}) },
-          customLabels: { ...(imported.customLabels || {}) }
-        };
+        state = normalizeLoadedState(createDefaultState(), imported);
         saveState();
         syncSetupInputsFromState();
         rebuildActiveDeck(false);
         renderBaselineGrid();
+        renderCorticalMap();
+        renderBiopsyList();
         renderReportPreview();
         showToast(`Loaded case ${state.caseInfo.caseId} (${state.trials.length} trials).`);
       } catch (err) {

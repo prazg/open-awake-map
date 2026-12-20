@@ -218,6 +218,11 @@ def main() -> int:
         "Missing standardized artwork UI controls in index.html",
     )
     check(
+        all(tok in html for tok in ('data-map-view="freesurfer"', 'data-map-view="both"', 'data-fs-surface="both"', 'data-map-mode="inspect"', 'id="roi-inspector-bar"')),
+        "Tab 3 FreeSurfer parcellation toggle, surface controls, Inspect ROI & inspector bar present in index.html",
+        "Missing Tab 3 FreeSurfer parcellation controls in index.html",
+    )
+    check(
         "renderStimulusVisual" in patient_html and "msg.stimulusArtwork" in patient_html
         and "getStimulusProvenance" not in patient_html and "normNote" not in patient_html,
         "patient.html renders synced stimulusArtwork with zero provenance text leakage",

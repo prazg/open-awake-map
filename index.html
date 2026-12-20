@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2.1.0" />
+  <link rel="stylesheet" href="./styles.css?v=2.3.0" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -365,20 +365,51 @@
     <!-- ==================== TAB 3: CORTICAL MAP & SPATIAL BIOPSY VIALS ==================== -->
     <section id="tab-cortex" class="tab-panel no-print">
       <div class="cortex-grid">
-        <div class="card map-card">
+        <div id="map-card" class="card map-card">
           <div class="card-header">
             <div>
-              <h2>Interactive Cortical &amp; Spatial Biopsy Map</h2>
+              <h2>Interactive Cortical &amp; FreeSurfer Parcellation Map</h2>
               <p id="map-instruction" class="muted">Tap anywhere on the brain diagram to place active Tag <strong>1</strong>.</p>
             </div>
-            <div class="map-mode-bar">
+            <div class="map-mode-bar" role="group" aria-label="Map interaction mode">
               <button class="pill-btn active" data-map-mode="tag">📍 Place Tag</button>
               <button class="pill-btn" data-map-mode="biopsy">🧪 Place Biopsy Vial</button>
+              <button class="pill-btn" data-map-mode="inspect">🔍 Inspect ROI</button>
               <button class="pill-btn" data-map-mode="delete">🗑️ Tap Pin to Remove</button>
             </div>
           </div>
 
+          <div class="atlas-toolbar">
+            <div class="atlas-control-group">
+              <span class="section-label">ATLAS VIEW</span>
+              <div class="seg-control" role="group" aria-label="Cortical atlas view">
+                <button type="button" class="seg-btn active" data-map-view="freesurfer">FreeSurfer DK</button>
+                <button type="button" class="seg-btn" data-map-view="schematic">Schematic</button>
+                <button type="button" class="seg-btn" data-map-view="both">Side-by-Side</button>
+              </div>
+            </div>
+
+            <div id="fs-surface-controls" class="atlas-control-group">
+              <span class="section-label">SURFACE</span>
+              <div class="seg-control" role="group" aria-label="FreeSurfer cortical surface">
+                <button type="button" class="seg-btn" data-fs-surface="lateral">Lateral</button>
+                <button type="button" class="seg-btn" data-fs-surface="medial">Medial</button>
+                <button type="button" class="seg-btn active" data-fs-surface="both">Lat + Med</button>
+              </div>
+            </div>
+
+            <div class="atlas-control-right">
+              <button type="button" id="btn-fs-labels" class="btn btn-xs btn-outline" title="Toggle FreeSurfer ROI abbreviations">Labels: On</button>
+              <button type="button" id="medial-pin-notice" class="medial-pin-notice hidden" title="Switch to Medial view to inspect placed medial pins"></button>
+            </div>
+          </div>
+
           <div id="cortical-map-container" class="cortical-map-container"></div>
+
+          <div id="roi-inspector-bar" class="roi-inspector-bar">
+            <span class="roi-inspector-tag">FREESURFER DK ROI</span>
+            <span id="roi-inspector-text" class="roi-inspector-text">Hover any gyrus (or use 🔍 Inspect ROI on touch tablets) to identify FreeSurfer Desikan-Killiany parcels and tract correlations.</span>
+          </div>
 
           <div class="tag-summary-strip">
             <div class="section-label">TAG CONFIRMATION BOARD (≥2/3 POSITIVE = CONFIRMED ELOQUENT)</div>

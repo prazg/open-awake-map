@@ -1,10 +1,19 @@
 /**
  * Client-side Zero-Server Export & Pathology Handoff Report Utilities
- * Generates CSV (Trials & Biopsy Vials), JSON full case archive, standalone SVG cortical map,
- * and a clean printable 1-page Surgical + Pathology Mapping Summary.
+ * Generates CSV (Trials & Biopsy Vials with FreeSurfer ROI columns), JSON full case archive,
+ * standalone SVG cortical/FreeSurfer map(s), and a printable Surgical + Pathology Mapping Summary.
  */
 
-import { buildCorticalSvgMarkup, DEFICIT_META, BIOPSY_ZONES, summarizeTagStats } from './brain-map.js';
+import {
+  buildCorticalSvgMarkup,
+  buildFreeSurferSvgMarkup,
+  buildCompositeMapSvgMarkup,
+  resolvePinByTag,
+  getMedialPinCount,
+  DEFICIT_META,
+  BIOPSY_ZONES,
+  summarizeTagStats
+} from './brain-map.js';
 import { LANGUAGES } from './stimuli.js';
 
 function triggerDownload(filename, content, mimeType) {
@@ -33,7 +42,7 @@ function csvCell(val) {
 
 export function exportCaseJson(state) {
   const payload = {
-    schema: 'OpenAwakeMap/2.0',
+    schema: 'OpenAwakeMap/2.1',
     exportedAt: new Date().toISOString(),
     ...state
   };
@@ -60,7 +69,7 @@ export function exportDialectPackJson(state) {
   triggerDownload(`OpenAwakeMap_DialectPack_${safeSlug(langCode)}.json`, JSON.stringify(payload, null, 2), 'application/json');
 }
 
-export function exportTrialsCsv(state) {
+export function buildTrialsCsvContent(state) {
   const headers = [
     'trial_index',
     'timestamp_iso',
@@ -78,11 +87,14 @@ export function exportTrialsCsv(state) {
     'outcome_label',
     'is_deficit',
     'quantitative_metric',
-    'notes'
+    'notes',
+    'cortical_surface',
+    'freesurfer_parcel'
   ];
 
   const rows = (state.trials || []).map((t, idx) => {
     const meta = DEFICIT_META[t.outcome] || { label: t.outcome, isDeficit: false };
+    const pin = resolvePinByTag(state, t.tag);
     return [
       idx + 1,
       t.timestamp,
@@ -100,15 +112,21 @@ export function exportTrialsCsv(state) {
       meta.label,
       meta.isDeficit ? 'YES' : 'NO',
       t.metricValue || '',
-      t.notes || ''
+      t.notes || '',
+      pin ? (pin.surface || 'lateral') : '',
+      pin?.fsParcel || ''
     ].map(csvCell).join(',');
   });
 
-  const csv = [headers.join(','), ...rows].join('\n');
+  return [headers.join(','), ...rows].join('\n');
+}
+
+export function exportTrialsCsv(state) {
+  const csv = buildTrialsCsvContent(state);
   triggerDownload(`OpenAwakeMap_Trials_${safeSlug(state.caseInfo.caseId)}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
-export function exportBiopsiesCsv(state) {
+export function buildBiopsiesCsvContent(state) {
   const headers = [
     'vial_id',
     'timestamp_iso',
@@ -121,7 +139,9 @@ export function exportBiopsiesCsv(state) {
     'nearest_eloquent_tag',
     'map_x',
     'map_y',
-    'pathology_molecular_priority'
+    'pathology_molecular_priority',
+    'cortical_surface',
+    'freesurfer_parcel'
   ];
 
   const rows = (state.biopsies || []).map((b) => {
@@ -129,6 +149,7 @@ export function exportBiopsiesCsv(state) {
     const dnaWarn = b.fixative === 'unbuffered_formalin'
       ? 'CAUTION: Unbuffered formalin degrades DNA for NGS/Nanopore methylation'
       : 'OK';
+    const hasCoords = typeof b.x === 'number' && typeof b.y === 'number';
     return [
       b.vialId,
       b.timestamp,
@@ -141,17 +162,88 @@ export function exportBiopsiesCsv(state) {
       b.nearestTag || 'None',
       b.x ?? '',
       b.y ?? '',
-      b.notes || ''
+      b.notes || '',
+      hasCoords ? (b.surface || 'lateral') : '',
+      b.fsParcel || ''
     ].map(csvCell).join(',');
   });
 
-  const csv = [headers.join(','), ...rows].join('\n');
+  return [headers.join(','), ...rows].join('\n');
+}
+
+export function exportBiopsiesCsv(state) {
+  const csv = buildBiopsiesCsvContent(state);
   triggerDownload(`OpenAwakeMap_BiopsyManifest_${safeSlug(state.caseInfo.caseId)}.csv`, csv, 'text/csv;charset=utf-8');
 }
 
 export function exportCorticalMapSvg(state) {
-  const svg = buildCorticalSvgMarkup(state, { printMode: true });
-  triggerDownload(`OpenAwakeMap_Cortex_${safeSlug(state.caseInfo.caseId)}.svg`, svg, 'image/svg+xml;charset=utf-8');
+  const mapView = state.settings?.mapView || 'freesurfer';
+  const fsSurface = state.settings?.fsSurface || 'both';
+  const showLabels = state.settings?.fsShowLabels ?? true;
+  const svg = buildCompositeMapSvgMarkup(state, { mapView, fsSurface, printMode: true, showLabels });
+  const prefix = mapView === 'schematic'
+    ? 'Cortex'
+    : (mapView === 'both' ? 'Combined' : 'FreeSurferDK');
+  triggerDownload(`OpenAwakeMap_${prefix}_${safeSlug(state.caseInfo.caseId)}.svg`, svg, 'image/svg+xml;charset=utf-8');
+}
+
+function buildReportMapsMarkup(state) {
+  const mapView = state.settings?.mapView || 'freesurfer';
+  const fsSurface = state.settings?.fsSurface || 'both';
+  const showLabels = state.settings?.fsShowLabels ?? true;
+  const hasMedialPins = getMedialPinCount(state) > 0;
+
+  if (mapView === 'schematic') {
+    return `<div class="report-map-box">${buildCorticalSvgMarkup(state, { printMode: true })}</div>`;
+  }
+
+  if (mapView === 'freesurfer') {
+    if (fsSurface === 'lateral' || fsSurface === 'medial') {
+      return `<div class="report-map-box">${buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode: true, showLabels })}</div>`;
+    }
+    return `
+      <div class="report-map-box multi-panel report-panels-2">
+        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode: true, showLabels })}</div>
+        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode: true, showLabels })}</div>
+      </div>`;
+  }
+
+  // mapView === 'both'
+  const showMedial = fsSurface === 'both' || fsSurface === 'medial' || hasMedialPins;
+  if (!showMedial) {
+    return `
+      <div class="report-map-box multi-panel report-panels-2">
+        <div class="report-panel-cell">${buildCorticalSvgMarkup(state, { printMode: true })}</div>
+        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode: true, showLabels })}</div>
+      </div>`;
+  }
+
+  if (fsSurface === 'medial' && !hasMedialPins) {
+    return `
+      <div class="report-map-box multi-panel report-panels-2">
+        <div class="report-panel-cell">${buildCorticalSvgMarkup(state, { printMode: true })}</div>
+        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode: true, showLabels })}</div>
+      </div>`;
+  }
+
+  return `
+    <div class="report-map-box multi-panel report-panels-3">
+      <div class="report-panel-cell">${buildCorticalSvgMarkup(state, { printMode: true })}</div>
+      <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode: true, showLabels })}</div>
+      <div class="report-panel-cell report-panel-medial">${buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode: true, showLabels })}</div>
+    </div>`;
+}
+
+function formatRoiCell(pinOrBiopsy) {
+  if (!pinOrBiopsy) return '—';
+  const surfLabel = pinOrBiopsy.surface === 'medial' ? 'Medial' : 'Lateral';
+  if (pinOrBiopsy.fsParcel) {
+    return `<strong>${escapeHtml(pinOrBiopsy.fsParcel)}</strong> <span class="report-roi-surf">(${surfLabel})</span>`;
+  }
+  if (typeof pinOrBiopsy.x === 'number') {
+    return `Schematic (${surfLabel})`;
+  }
+  return '—';
 }
 
 /**
@@ -164,24 +256,26 @@ export function renderPrintableReportHtml(state) {
   const seizures = state.seizures || [];
   const l1 = LANGUAGES[state.caseInfo.l1] || LANGUAGES.en;
   const l2 = state.caseInfo.l2 && state.caseInfo.l2 !== 'none' ? LANGUAGES[state.caseInfo.l2] : null;
-  const printSvg = buildCorticalSvgMarkup(state, { printMode: true });
+  const mapsMarkup = buildReportMapsMarkup(state);
 
   const tagRows = tagList.length
     ? tagList.map((t) => {
         const deficitDesc = Object.entries(t.deficits)
           .map(([k, v]) => `${(DEFICIT_META[k] || { label: k }).label} (${v})`)
           .join(', ') || 'No deficit';
+        const pin = resolvePinByTag(state, t.tag);
         return `
           <tr>
             <td><strong>${escapeHtml(t.tag)}</strong></td>
             <td>${escapeHtml(t.depth)}</td>
+            <td>${formatRoiCell(pin)}</td>
             <td>${t.maxCurrent.toFixed(1)} mA</td>
             <td>${t.positives} / ${t.total}</td>
             <td>${t.confirmedEloquent ? '<span class="badge-eloquent">CONFIRMED ELOQUENT</span>' : (t.positives > 0 ? 'Borderline (1/+)' : 'Cleared (-)')}</td>
             <td>${escapeHtml(deficitDesc)}${t.languagesAffected.length ? ` [${t.languagesAffected.join(', ').toUpperCase()}]` : ''}</td>
           </tr>`;
       }).join('')
-    : '<tr><td colspan="6" class="empty-cell">No cortical stimulation trials logged yet.</td></tr>';
+    : '<tr><td colspan="7" class="empty-cell">No cortical stimulation trials logged yet.</td></tr>';
 
   const biopsyRows = (state.biopsies || []).length
     ? state.biopsies.map((b) => {
@@ -193,13 +287,14 @@ export function renderPrintableReportHtml(state) {
           <tr>
             <td><strong>${escapeHtml(b.vialId)}</strong></td>
             <td>${escapeHtml(zone.label)}</td>
+            <td>${formatRoiCell(b)}</td>
             <td>${escapeHtml(b.adjunctStatus)}</td>
             <td>${escapeHtml(formatFixative(b.fixative))}${fixWarning}</td>
             <td>${escapeHtml(b.nearestTag || '—')}</td>
             <td>${escapeHtml(b.notes || '—')}</td>
           </tr>`;
       }).join('')
-    : '<tr><td colspan="6" class="empty-cell">No spatial biopsy vials logged yet.</td></tr>';
+    : '<tr><td colspan="7" class="empty-cell">No spatial biopsy vials logged yet.</td></tr>';
 
   const seizureBlock = seizures.length
     ? `<div class="report-alert">
@@ -232,9 +327,7 @@ export function renderPrintableReportHtml(state) {
 
       ${seizureBlock}
 
-      <div class="report-map-box">
-        ${printSvg}
-      </div>
+      ${mapsMarkup}
 
       <h3>1. Cortical &amp; Subcortical Stimulation Summary</h3>
       <table class="report-table">
@@ -242,6 +335,7 @@ export function renderPrintableReportHtml(state) {
           <tr>
             <th>Tag</th>
             <th>Depth</th>
+            <th>Anatomical ROI (FreeSurfer)</th>
             <th>Max mA</th>
             <th>Pos / Total</th>
             <th>2-of-3 Status</th>
@@ -257,6 +351,7 @@ export function renderPrintableReportHtml(state) {
           <tr>
             <th>Vial ID</th>
             <th>Spatial Zone</th>
+            <th>Anatomical ROI (FreeSurfer)</th>
             <th>Fluorescein / ioUS</th>
             <th>Preservation / Fixative</th>
             <th>Nearest Tag</th>
@@ -267,7 +362,7 @@ export function renderPrintableReportHtml(state) {
       </table>
 
       <p class="report-footer-note">
-        <strong>Protocol References &amp; Clinical Note:</strong> Tasks aligned with DuLIP (De Witte et al., <em>Brain Lang</em> 2015, PMID 25526520), intraoperative line bisection (Thiebaut de Schotten et al., <em>Science</em> 2005, PMID 16195465), cognitive awake monitoring (Ruis, <em>JCEN</em> 2018, PMID 30067443; de Zwart et al., <em>Acta Neurochir</em> 2024, PMID 38713405), MULTIMAP (Gisbert-Muñoz et al., 2021, PMID 32901346), and WHO CNS5 / AOSNP-ADAPTR resource-stratified neuropathology (Louis et al., 2021, PMID 34185076; Buckland et al., 2024, PMID 37574221). Verify all surgical margins clinically.
+        <strong>Protocol References &amp; Clinical Note:</strong> Tasks aligned with DuLIP (De Witte et al., <em>Brain Lang</em> 2015, PMID 25526520), MULTIMAP (Gisbert-Muñoz et al., 2021, PMID 32901346), MultiPic (Duñabeitia et al., <em>Sci Data</em> 2022, PMID 35864115), FreeSurfer Desikan-Killiany parcellation (Desikan et al., <em>NeuroImage</em> 2006, PMID 16530430), intraoperative line bisection (Thiebaut de Schotten et al., <em>Science</em> 2005, PMID 16195465), cognitive awake monitoring (Ruis, 2018, PMID 30067443; de Zwart et al., 2024, PMID 38713405), and WHO CNS5 / AOSNP-ADAPTR neuropathology (Louis et al., 2021, PMID 34185076; Buckland et al., 2024, PMID 37574221). Verify all surgical margins clinically.
       </p>
     </div>
   `;

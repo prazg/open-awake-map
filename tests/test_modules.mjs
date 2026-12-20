@@ -18,6 +18,11 @@ import {
   getMedialPinCount,
   resolvePinByTag
 } from '../js/brain-map.js';
+import {
+  buildTrialsCsvContent,
+  buildBiopsiesCsvContent,
+  renderPrintableReportHtml
+} from '../js/export.js';
 
 test('matched objects and actions carry verified standardAsset metadata', () => {
   const mmIds = ['bicycle', 'bucket', 'cup', 'fish', 'hat', 'key', 'knife', 'sun', 'tree', 'umbrella'];
@@ -237,4 +242,48 @@ test('FreeSurfer & composite SVG builders escape XML special chars and honor 1/2
   assert.ok(comp2.includes('viewBox="0 0 1300 420"'));
   const comp3 = buildCompositeMapSvgMarkup(st, { mapView: 'both', fsSurface: 'both', printMode: true });
   assert.ok(comp3.includes('viewBox="0 0 1300 860"'));
+});
+
+test('CSV and printable report append FreeSurfer ROI and surface while preserving legacy columns', () => {
+  const st = {
+    caseInfo: { caseId: 'OR-2026-99', hemisphere: 'left', region: 'Frontal / IFG', adjunct: 'ioUS', l1: 'en', l2: 'none' },
+    settings: { mapView: 'freesurfer', fsSurface: 'both', fsShowLabels: true },
+    excludedStimuli: [],
+    trials: [{
+      id: 'tr-1', timestamp: '2026-12-20T10:00:00.000Z', tag: '1', depth: 'cortical',
+      currentMa: 2.5, durationSec: 3.0, taskMode: 'naming', languageCode: 'en',
+      stimulusId: 'bicycle', stimulusLabel: 'Bicycle', outcome: 'speech_arrest', metricValue: '', notes: ''
+    }],
+    mapPins: [{
+      id: 'p1', tag: '1', depth: 'cortical', surface: 'medial', x: 320, y: 110,
+      fsParcel: 'lh-superiorfrontal', fsParcelName: 'Superior Frontal Gyrus (SFG / SMA)'
+    }],
+    biopsies: [{
+      id: 'b1', timestamp: '2026-12-20T10:05:00.000Z', vialId: 'BIO-01', zone: 'enhancing_core',
+      adjunctStatus: 'ioUS Hyperechoic', fixative: 'nbf_10', nearestTag: 'Tag 1',
+      x: 310, y: 120, surface: 'medial', fsParcel: 'lh-paracentral', fsParcelName: 'Paracentral Lobule', notes: ''
+    }],
+    seizures: []
+  };
+
+  const tCsv = buildTrialsCsvContent(st);
+  const tHeaders = tCsv.split('\n')[0].split(',');
+  assert.equal(tHeaders[16], 'notes');
+  assert.equal(tHeaders[17], 'cortical_surface');
+  assert.equal(tHeaders[18], 'freesurfer_parcel');
+  assert.ok(tCsv.includes(',medial,lh-superiorfrontal'));
+
+  const bCsv = buildBiopsiesCsvContent(st);
+  const bHeaders = bCsv.split('\n')[0].split(',');
+  assert.equal(bHeaders[11], 'pathology_molecular_priority');
+  assert.equal(bHeaders[12], 'cortical_surface');
+  assert.equal(bHeaders[13], 'freesurfer_parcel');
+  assert.ok(bCsv.includes(',medial,lh-paracentral'));
+
+  const reportHtml = renderPrintableReportHtml(st);
+  assert.ok(reportHtml.includes('Anatomical ROI (FreeSurfer)'));
+  assert.ok(reportHtml.includes('lh-superiorfrontal'));
+  assert.ok(reportHtml.includes('lh-paracentral'));
+  assert.ok(reportHtml.includes('data-fs-parcel="paracentral"'));
+  assert.ok(reportHtml.includes('report-map-box multi-panel'));
 });
