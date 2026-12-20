@@ -153,9 +153,10 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/references.js", "js/stimuli.js", "js/voice-mapper.js",
+        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/languages-standard.js",
+        "js/patient.js", "js/references.js", "js/stimuli.js", "js/voice-mapper.js",
         "scripts/prepare_local_kdef.py",
-        "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
+        "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "SECURITY.md", "CONTRIBUTING.md",
     ]
     missing = [p for p in required if not (ROOT / p).is_file()]
     check(not missing, f"All {len(required)} required PWA & JS files present", f"Missing files: {missing}")
@@ -185,9 +186,9 @@ def main() -> int:
     licenses_path = ROOT / "THIRD_PARTY_LICENSES.md"
     licenses_text = licenses_path.read_text(encoding="utf-8") if licenses_path.is_file() else ""
     check(
-        all(tok in licenses_text for tok in ("BSD 3-Clause", "CC BY 4.0", "MIT")),
-        "THIRD_PARTY_LICENSES.md documents BSD 3-Clause, CC BY 4.0, and MIT notices",
-        "THIRD_PARTY_LICENSES.md missing or incomplete license notices",
+        all(tok in licenses_text for tok in ("BSD 3-Clause", "CC BY 4.0", "MIT", "js/kdef-pack.js", "js/voice-mapper.js", "js/patient.js", "scripts/prepare_local_kdef.py")),
+        "THIRD_PARTY_LICENSES.md documents BSD 3-Clause, CC BY 4.0, MIT notices & all MIT source files",
+        "THIRD_PARTY_LICENSES.md missing license notices or new MIT source modules",
     )
 
     multimap_ids = [
@@ -237,6 +238,17 @@ def main() -> int:
     sw = (ROOT / "sw.js").read_text(encoding="utf-8")
 
     check("Content-Security-Policy" in html, "Strict CSP meta header present in index.html", "Missing CSP in index.html")
+    check(
+        "Content-Security-Policy" in patient_html and 'src="./js/patient.js' in patient_html,
+        "Strict CSP meta header and external js/patient.js module present in patient.html",
+        "patient.html missing strict CSP header or external js/patient.js script",
+    )
+    check(
+        "user-scalable=no" not in html and "maximum-scale=1.0" not in html
+        and "user-scalable=no" not in patient_html and "maximum-scale=1.0" not in patient_html,
+        "Viewport meta tags allow pinch-to-zoom (WCAG 1.4.4)",
+        "Viewport meta disables zoom (user-scalable=no or maximum-scale=1.0)",
+    )
     check("apple-touch-icon.png" in html, "iOS apple-touch-icon linked in index.html", "Missing apple-touch-icon in index.html")
     check("prazg.github.io/#neuro-suite" in html, "Observatory hub cross-link present in index.html", "Missing Observatory cross-link")
     check('id="input-trial-note"' in html and 'aria-label="Optional stimulation trial note"' in html, "Trial note input has accessible aria-label", "Missing aria-label on #input-trial-note")
@@ -260,11 +272,13 @@ def main() -> int:
         "Tab 3 FreeSurfer parcellation toggle, surface controls, Inspect ROI & inspector bar present in index.html",
         "Missing Tab 3 FreeSurfer parcellation controls in index.html",
     )
+    patient_js = (ROOT / "js" / "patient.js").read_text(encoding="utf-8") if (ROOT / "js" / "patient.js").is_file() else ""
     check(
-        "renderStimulusVisual" in patient_html and "msg.stimulusArtwork" in patient_html
-        and "getStimulusProvenance" not in patient_html and "normNote" not in patient_html,
-        "patient.html renders synced stimulusArtwork with zero provenance text leakage",
-        "patient.html missing renderStimulusVisual/stimulusArtwork or leaks provenance",
+        "renderStimulusVisual" in patient_js and "msg.stimulusArtwork" in patient_js
+        and "msg.type !== 'stage_update'" in patient_js
+        and "getStimulusProvenance" not in patient_js and "normNote" not in patient_js,
+        "js/patient.js guards stage_update and renders synced artwork with zero provenance leakage",
+        "js/patient.js missing stage_update guard, renderStimulusVisual/stimulusArtwork, or leaks provenance",
     )
     check(
         ".dual-layout img.stim-raster" in patient_html,
@@ -307,14 +321,35 @@ def main() -> int:
     referenced_stim = sorted(set(re.findall(r"\./assets/stimuli/[a-zA-Z0-9_/-]+\.png", stim_js + "\n" + dulip_js)))
     missing_ref_files = [p for p in referenced_stim if not (ROOT / p.lstrip("./")).is_file()]
     uncached_stim = [p for p in referenced_stim if p not in sw_assets]
+    nav_guard_ok = "event.request.mode === 'navigate'" in sw
     check(
-        "open-awake-map-v2.5.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
-        and "./js/voice-mapper.js" in sw_assets
+        "open-awake-map-v2.6.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        and "./js/voice-mapper.js" in sw_assets and "./js/patient.js" in sw_assets and "./assets/icon-512.png" in sw_assets
+        and nav_guard_ok
         and not any("kdef-local" in a.lower() for a in sw_assets)
         and "kdef-local" in sw
         and not missing_ref_files and not uncached_stim,
-        f"sw.js v2.5.0 precaches FreeSurfer atlas, kdef-pack.js, voice-mapper.js & all {len(referenced_stim)} public PNGs while excluding kdef-local",
-        f"SW precache mismatch: v2.5.0={'open-awake-map-v2.5.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, kdef_js={'./js/kdef-pack.js' in sw_assets}, voice_js={'./js/voice-mapper.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+        f"sw.js v2.6.0 precaches all PWA modules, icon-512 & {len(referenced_stim)} public PNGs with navigate-only fallback and kdef-local exclusion",
+        f"SW precache mismatch: v2.6.0={'open-awake-map-v2.6.0' in sw}, patient_js={'./js/patient.js' in sw_assets}, icon512={'./assets/icon-512.png' in sw_assets}, nav_guard={nav_guard_ok}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+    )
+
+    sec_text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+    pages_yml = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+    check(
+        "Use this section to tell people" not in sec_text and "Zero-PHI" in sec_text,
+        "SECURITY.md documents OpenAwakeMap Zero-PHI security policy (no template placeholders)",
+        "SECURITY.md still contains unedited GitHub template placeholders",
+    )
+    check(
+        "2,028" in readme_text and "1,976" not in readme_text,
+        "README.md reports accurate 2,028 label count across 52 languages",
+        "README.md contains stale 1,976 label count instead of 2,028",
+    )
+    check(
+        "node --test tests/test_modules.mjs" in pages_yml and "verify_open_awake_map.py" in pages_yml,
+        "GitHub Pages CI workflow runs both Python verification gate and Node unit tests",
+        "pages.yml missing node --test tests/test_modules.mjs CI gate",
     )
 
     refs_js = (ROOT / "js" / "references.js").read_text(encoding="utf-8")

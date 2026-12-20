@@ -1,10 +1,10 @@
 /**
- * OpenAwakeMap — Main Offline Application Controller (v2.0)
- * Supports 26 languages (Nepal/Himalaya, India, Pakistan, Sri Lanka, Bangladesh, Global LMICs),
+ * OpenAwakeMap — Main Offline Application Controller (v2.6.0)
+ * Supports 52 languages (Nepal/Himalaya, India, Pakistan, Sri Lanka, Bangladesh, Global Standard & LMICs),
  * DuLIP protocols (Object, Action/Syntax, Semantic IFOF, Phonology),
- * Non-Language Cognitive Awake Mapping (Line Bisection, Facial Emotion, Executive Flanker/Go-NoGo,
- * Working Memory & Calculation), 4.0s Penfield DES metronome, spatial biopsy logging,
- * pre-op native-speaker dialect editing, dual-screen BroadcastChannel sync, and verified references.
+ * Non-Language Cognitive Awake Mapping (Line Bisection, 7-Emotion KDEF BYO Recognition, Executive Flanker/Go-NoGo,
+ * Working Memory & Calculation), hardware-timed 4.0s Penfield DES metronome, FreeSurfer DK lateral + medial
+ * parcellation, Surgeon OR Voice-Command Dictation, spatial biopsy logging, and verified references.
  */
 
 import { StimulationAudioEngine } from './audio.js';
@@ -150,6 +150,7 @@ const runtime = {
   stimElapsed: 0,
   stimLastWholeSec: 0,
   stimRaf: null,
+  stimTimeout: null,
   seizureActive: false,
   seizureStartTime: 0,
   seizureInterval: null,
@@ -270,7 +271,7 @@ function switchTab(tabId) {
   const voiceDock = document.getElementById('voice-dock');
   const showVoiceDock = tabId === 'mapping' || tabId === 'cortex';
   if (voiceDock) voiceDock.classList.toggle('hidden', !showVoiceDock);
-  if (!showVoiceDock && voiceController?.listening) {
+  if (!showVoiceDock && voiceController) {
     voiceController.stop();
   }
 
@@ -426,6 +427,7 @@ function initSetupControls() {
       return;
     }
     await saveKdefPackToIdb(entries);
+    if (syncChannel) syncChannel.postMessage({ type: 'kdef_pack_updated' });
     runtime.kdefPack = await loadActiveKdefPack();
     runtime.emotionActorOffset = 0;
     if (state.settings.emotionArtwork === 'vector') {
@@ -481,6 +483,7 @@ function initSetupControls() {
   if (kdefClearBtn) {
     kdefClearBtn.addEventListener('click', async () => {
       await clearKdefPackFromIdb();
+      if (syncChannel) syncChannel.postMessage({ type: 'kdef_pack_updated' });
       runtime.kdefPack = await loadActiveKdefPack();
       updateKdefPackUi();
       renderPatientStage();
@@ -511,7 +514,22 @@ function initSetupControls() {
       return;
     }
     stopStimulation(false);
+    if (runtime.seizureInterval) clearInterval(runtime.seizureInterval);
+    runtime.seizureInterval = null;
+    runtime.seizureActive = false;
+    document.getElementById('seizure-banner')?.classList.add('hidden');
     state = createDefaultState();
+    runtime.activeTag = '1';
+    runtime.depth = 'cortical';
+    runtime.currentMa = 2.0;
+    runtime.semanticIndex = 0;
+    runtime.actionIndex = 0;
+    runtime.phonologyIndex = 0;
+    runtime.bisectionIndex = 0;
+    runtime.bisectionMarkPct = null;
+    runtime.bisectionDeviationPct = null;
+    runtime.executiveIndex = 0;
+    runtime.calculationIndex = 0;
     runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
     runtime.emotionStep = 0;
@@ -522,6 +540,15 @@ function initSetupControls() {
     updateVoiceUndoBtn();
     updateRoiInspector(null);
     saveState();
+    document.querySelectorAll('[data-depth]').forEach((b) => b.classList.toggle('active', b.dataset.depth === 'cortical'));
+    const bioVialEl = document.getElementById('bio-vial-id');
+    if (bioVialEl) bioVialEl.value = nextVialId();
+    const noteEl = document.getElementById('input-trial-note');
+    if (noteEl) noteEl.value = '';
+    const bioNotesEl = document.getElementById('bio-notes');
+    if (bioNotesEl) bioNotesEl.value = '';
+    const bioNearEl = document.getElementById('bio-nearest-tag');
+    if (bioNearEl) bioNearEl.value = '';
     syncSetupInputsFromState();
     rebuildActiveDeck(false);
     renderBaselineGrid();
@@ -531,6 +558,7 @@ function initSetupControls() {
     renderCorticalMap();
     renderBiopsyList();
     renderProtocolAdvisor();
+    renderReportPreview();
     showToast('New de-identified case initialized.');
   });
 }
@@ -643,13 +671,13 @@ function renderBaselineGrid() {
   });
 
   grid.querySelectorAll('.baseline-item').forEach((card) => {
-    card.addEventListener('click', () => {
+    const toggleCard = () => {
       const id = card.dataset.stimId;
       const set = new Set(state.excludedStimuli || []);
       if (set.has(id)) {
         set.delete(id);
       } else {
-        if (items.length - set.size <= 1) {
+        if (activeCount <= 1) {
           showToast('Keep at least 1 active stimulus in the deck.');
           return;
         }
@@ -659,6 +687,14 @@ function renderBaselineGrid() {
       saveState();
       rebuildActiveDeck(true);
       renderBaselineGrid();
+    };
+    card.addEventListener('click', toggleCard);
+    card.addEventListener('keydown', (e) => {
+      if (e.target !== card) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleCard();
+      }
     });
   });
 }
@@ -723,6 +759,11 @@ function renderPatientStage() {
   setCueProvenance(null);
   const nextActorBtn = document.getElementById('btn-next-actor');
   if (nextActorBtn) nextActorBtn.classList.add('hidden');
+  const shuffleBtn = document.getElementById('btn-shuffle-stim');
+  if (shuffleBtn) {
+    const isObjectDeck = ['naming', 'bilingual', 'dual'].includes(runtime.taskMode);
+    shuffleBtn.classList.toggle('hidden', !isObjectDeck);
+  }
   if (runtime.taskMode !== 'emotion') {
     runtime.emotionRenderSeq += 1;
     runtime.activeEmotionPresentation = null;
@@ -823,8 +864,10 @@ function renderPatientStage() {
 
     const dev = runtime.bisectionDeviationPct;
     const isNeglect = typeof dev === 'number' && Math.abs(dev) >= 10;
+    const devDir = dev === 0 ? 'Exact Center' : (dev > 0 ? 'Rightward → Left Neglect Risk' : 'Leftward');
+    const devSign = dev > 0 ? '+' : '';
     const devText = typeof dev === 'number'
-      ? `Deviation: ${dev >= 0 ? '+' : ''}${dev.toFixed(1)}% (${dev > 0 ? 'Rightward → Left Neglect Risk' : 'Leftward'}) ${isNeglect ? '⚠ ≥10% THRESHOLD' : '✓ Within Norm'}`
+      ? `Deviation: ${devSign}${dev.toFixed(1)}% (${devDir}) ${isNeglect ? '⚠ ≥10% THRESHOLD' : '✓ Within Norm'}`
       : 'Patient touches / points to exact center of the black horizontal line';
 
     content.innerHTML = `
@@ -843,6 +886,7 @@ function renderPatientStage() {
     if (barEl && areaEl) {
       areaEl.addEventListener('click', (e) => {
         const rect = barEl.getBoundingClientRect();
+        if (!rect.width) return;
         const clampedX = Math.max(rect.left, Math.min(rect.right, e.clientX));
         const pct = ((clampedX - rect.left) / rect.width) * 100;
         // Signed deviation relative to half-length (-100% far left, 0% center, +100% far right)
@@ -1066,7 +1110,9 @@ function startStimulation() {
   voiceController?.pauseForStimulation();
 
   const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
-  audio.playStimStart(isL2);
+  // Schedule 0s start, 1s/2s/3s ticks, and 4.0s STOP double-tone on Web Audio hardware clock
+  // so the 4.0s probe-OFF safety alarm never slips even if this tab loses focus to patient.html.
+  audio.scheduleStimMetronome(isL2);
 
   const btn = document.getElementById('btn-stim-toggle');
   btn.textContent = '■ STOP STIM';
@@ -1076,21 +1122,21 @@ function startStimulation() {
   document.getElementById('metro-status').textContent = `STIMULATING Tag ${runtime.activeTag} @ ${runtime.currentMa.toFixed(1)} mA — Lift probe at 4.0s tone`;
   broadcastPatientStage();
 
+  if (runtime.stimTimeout) clearTimeout(runtime.stimTimeout);
+  runtime.stimTimeout = setTimeout(() => {
+    if (runtime.stimRunning) {
+      updateMetronomeUi(STIM_MAX_SEC);
+      stopStimulation(true);
+    }
+  }, STIM_MAX_SEC * 1000);
+
   const tick = (now) => {
     if (!runtime.stimRunning) return;
     const elapsed = (now - runtime.stimStartTime) / 1000;
     runtime.stimElapsed = Math.min(STIM_MAX_SEC, elapsed);
-
-    const whole = Math.floor(runtime.stimElapsed);
-    if (whole > runtime.stimLastWholeSec && whole >= 1 && whole <= 3) {
-      runtime.stimLastWholeSec = whole;
-      audio.playSecondTick(whole);
-    }
-
     updateMetronomeUi(runtime.stimElapsed);
 
     if (elapsed >= STIM_MAX_SEC) {
-      audio.playStimStop();
       stopStimulation(true);
       return;
     }
@@ -1102,6 +1148,11 @@ function startStimulation() {
 function stopStimulation(reachedMax = false) {
   if (runtime.stimRaf) cancelAnimationFrame(runtime.stimRaf);
   runtime.stimRaf = null;
+  if (runtime.stimTimeout) clearTimeout(runtime.stimTimeout);
+  runtime.stimTimeout = null;
+  if (!reachedMax) {
+    audio.cancelStimMetronome();
+  }
   const finalSec = runtime.stimRunning ? runtime.stimElapsed : 0;
   runtime.stimRunning = false;
   voiceController?.resumeAfterStimulation();
@@ -1582,7 +1633,12 @@ function updateMapInstruction() {
 }
 
 function nextVialId() {
-  const nextNum = (state.biopsies?.length || 0) + 1;
+  let maxNum = 0;
+  for (const b of (state.biopsies || [])) {
+    const m = String(b?.vialId || '').match(/^BIO-?(\d+)$/i);
+    if (m) maxNum = Math.max(maxNum, Number(m[1]));
+  }
+  const nextNum = Math.max(maxNum + 1, (state.biopsies?.length || 0) + 1);
   return `BIO-${String(nextNum).padStart(2, '0')}`;
 }
 
@@ -1663,6 +1719,8 @@ function renderBiopsyList() {
     btn.addEventListener('click', () => {
       state.biopsies = state.biopsies.filter((b) => b.id !== btn.dataset.delBio);
       saveState();
+      const vialInput = document.getElementById('bio-vial-id');
+      if (vialInput) vialInput.value = nextVialId();
       renderCorticalMap();
       renderBiopsyList();
     });
@@ -1891,17 +1949,23 @@ function bindGlobalEvents() {
     reader.onload = () => {
       try {
         const imported = JSON.parse(String(reader.result));
-        if (!imported.caseInfo || !Array.isArray(imported.trials)) {
+        if (!imported || typeof imported !== 'object' || !imported.caseInfo || typeof imported.caseInfo !== 'object' || !Array.isArray(imported.trials)) {
           throw new Error('Invalid OpenAwakeMap JSON format');
         }
-        state = normalizeLoadedState(createDefaultState(), imported);
+        const nextState = normalizeLoadedState(createDefaultState(), imported);
+        stopStimulation(false);
+        if (runtime.seizureInterval) clearInterval(runtime.seizureInterval);
+        runtime.seizureInterval = null;
+        runtime.seizureActive = false;
+        document.getElementById('seizure-banner')?.classList.add('hidden');
+
+        state = nextState;
         runtime.pendingBiopsyCoords = null;
         runtime.inspectedParcelId = null;
         clearVoicePreview();
         runtime.voiceUndoStack = [];
         updateVoiceUndoBtn();
         updateRoiInspector(null);
-        saveState();
         syncSetupInputsFromState();
         rebuildActiveDeck(false);
         renderBaselineGrid();
@@ -1910,8 +1974,11 @@ function bindGlobalEvents() {
         renderRecentTrials();
         renderCorticalMap();
         renderBiopsyList();
+        const vialInput = document.getElementById('bio-vial-id');
+        if (vialInput) vialInput.value = nextVialId();
         renderProtocolAdvisor();
         renderReportPreview();
+        saveState();
         showToast(`Loaded case ${state.caseInfo.caseId} (${state.trials.length} trials).`);
       } catch (err) {
         showToast(`Import failed: ${err.message}`);
@@ -1922,9 +1989,11 @@ function bindGlobalEvents() {
   });
 
   window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
-    if ((runtime.activeTab === 'mapping' || runtime.activeTab === 'cortex') && (e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if ((runtime.activeTab === 'mapping' || runtime.activeTab === 'cortex') && (e.key === 'v' || e.key === 'V')) {
       e.preventDefault();
       if (voiceController) {
         const started = voiceController.toggle();
@@ -1977,13 +2046,37 @@ function initPwa() {
   updateOnline();
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    const updateBtn = document.getElementById('btn-sw-update');
     let swReloaded = false;
+
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (swReloaded) return;
+      if (!hadController || swReloaded) return;
       swReloaded = true;
       window.location.reload();
     });
+
+    const showWaitingUpdate = (worker) => {
+      if (!updateBtn || !worker) return;
+      updateBtn.classList.remove('hidden');
+      updateBtn.onclick = () => {
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      };
+    };
+
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        showWaitingUpdate(reg.waiting);
+      }
+      reg.addEventListener('updatefound', () => {
+        const nextWorker = reg.installing;
+        if (!nextWorker) return;
+        nextWorker.addEventListener('statechange', () => {
+          if (nextWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            showWaitingUpdate(nextWorker);
+          }
+        });
+      });
       reg.update().catch(() => {});
     }).catch(() => {});
   }
@@ -2080,6 +2173,8 @@ function commitVoiceCommand(cmd) {
 
     let createdTrialId = null;
     if (cmd.outcome) {
+      const durationSec = Number((runtime.stimElapsed || 0).toFixed(1));
+      if (runtime.stimRunning) stopStimulation(false);
       const langCode = getActiveLanguageCode();
       const { stimulusId, stimulusLabel, metricValue, kdefId } = getActiveTrialStimulusMeta(langCode);
       const trial = {
@@ -2088,7 +2183,7 @@ function commitVoiceCommand(cmd) {
         tag: normTag,
         depth: cmd.depth,
         currentMa: cmd.currentMa,
-        durationSec: Number((runtime.stimElapsed || 0).toFixed(1)),
+        durationSec,
         taskMode: runtime.taskMode,
         languageCode: langCode,
         stimulusId: stimulusId || 'voice_site',
@@ -2101,6 +2196,8 @@ function commitVoiceCommand(cmd) {
       };
       state.trials.push(trial);
       createdTrialId = trial.id;
+      runtime.stimElapsed = 0;
+      updateMetronomeUi(0);
 
       const stats = summarizeTagStats(state.trials);
       const outMeta = DEFICIT_META[cmd.outcome];
@@ -2109,7 +2206,11 @@ function commitVoiceCommand(cmd) {
       }
     }
 
-    if (cmd.surface === 'medial' && state.settings.fsSurface === 'lateral') {
+    if (state.settings.mapView === 'schematic') {
+      state.settings.mapView = 'both';
+    }
+    if ((cmd.surface === 'medial' && state.settings.fsSurface === 'lateral')
+      || (cmd.surface === 'lateral' && state.settings.fsSurface === 'medial')) {
       state.settings.fsSurface = 'both';
     }
     runtime.inspectedParcelId = cmd.parcelId;
@@ -2177,7 +2278,11 @@ function commitVoiceCommand(cmd) {
       if (vialInput) vialInput.value = nextVialId();
     }
 
-    if (cmd.surface === 'medial' && state.settings.fsSurface === 'lateral') {
+    if (state.settings.mapView === 'schematic') {
+      state.settings.mapView = 'both';
+    }
+    if ((cmd.surface === 'medial' && state.settings.fsSurface === 'lateral')
+      || (cmd.surface === 'lateral' && state.settings.fsSurface === 'medial')) {
       state.settings.fsSurface = 'both';
     }
     runtime.inspectedParcelId = cmd.parcelId;
@@ -2305,7 +2410,9 @@ function handleVoiceTranscript(transcript, fromCommandBar = false) {
     updateRoiInspector(cmd.parcelId, cmd.fsLabel, cmd.surface);
     renderCorticalMap();
     audio.playVoiceCommit();
-    showToast(`Inspecting ${cmd.fsLabel} (${cmd.surface}).`);
+    const inspMeta = getFreeSurferParcelMeta(cmd.parcelId);
+    const inspHint = inspMeta?.eloquentHint ? ` • ${inspMeta.eloquentHint}` : '';
+    showToast(`Inspecting ${cmd.fsLabel} (${cmd.surface}) — ${cmd.fsParcelName}${inspHint}`);
     return;
   }
 
@@ -2357,9 +2464,9 @@ function initVoiceDock() {
           privPill.className = 'tag-pill ok';
           privPill.title = 'Browser runs speech recognition strictly on-device (processLocally = true).';
         } else if (asrMode === 'on_device_downloadable') {
-          privPill.textContent = '● Local ASR Pack Available';
+          privPill.textContent = '● Local ASR Available (Cloud Fallback Active — Zero-PHI)';
           privPill.className = 'tag-pill warn';
-          privPill.title = 'On-device speech pack can be installed in browser settings; OS dictation in Command Bar works offline immediately.';
+          privPill.title = 'On-device speech pack can be installed in browser settings; until installed, live mic routes via browser cloud ASR (do NOT dictate patient names).';
         } else if (asrMode === 'cloud_assisted') {
           privPill.textContent = '● Browser Cloud ASR (Zero-PHI: No Patient Name)';
           privPill.className = 'tag-pill warn';

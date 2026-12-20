@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="theme-color" content="#0b111b" />
   <meta name="description" content="Offline-first 52-language DuLIP & cognitive awake craniotomy cortical mapping and spatial biopsy logging PWA for global and low-resource neurosurgery." />
@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2.5.0" />
+  <link rel="stylesheet" href="./styles.css?v=2.6.0" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -23,16 +23,17 @@
     </div>
 
     <nav class="nav-tabs" role="tablist" aria-label="Workflow sections">
-      <button class="nav-tab active" data-tab="setup" role="tab" aria-selected="true">1. Setup &amp; Baseline</button>
-      <button class="nav-tab" data-tab="mapping" role="tab" aria-selected="false">2. Live OR Mapping</button>
-      <button class="nav-tab" data-tab="cortex" role="tab" aria-selected="false">3. Cortical Map &amp; Vials</button>
-      <button class="nav-tab" data-tab="report" role="tab" aria-selected="false">4. Report &amp; Export</button>
-      <button class="nav-tab" data-tab="refs" role="tab" aria-selected="false">5. Protocols &amp; Refs</button>
+      <button id="nav-tab-setup" class="nav-tab active" data-tab="setup" role="tab" aria-selected="true" aria-controls="tab-setup">1. Setup &amp; Baseline</button>
+      <button id="nav-tab-mapping" class="nav-tab" data-tab="mapping" role="tab" aria-selected="false" aria-controls="tab-mapping">2. Live OR Mapping</button>
+      <button id="nav-tab-cortex" class="nav-tab" data-tab="cortex" role="tab" aria-selected="false" aria-controls="tab-cortex">3. Cortical Map &amp; Vials</button>
+      <button id="nav-tab-report" class="nav-tab" data-tab="report" role="tab" aria-selected="false" aria-controls="tab-report">4. Report &amp; Export</button>
+      <button id="nav-tab-refs" class="nav-tab" data-tab="refs" role="tab" aria-selected="false" aria-controls="tab-refs">5. Protocols &amp; Refs</button>
     </nav>
 
     <div class="topbar-actions">
       <a href="https://prazg.github.io/#neuro-suite" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline" title="Return to Central Open-Science &amp; Clinical AI Observatory">Observatory ↗</a>
       <span id="offline-pill" class="status-pill" title="Runs 100% locally in browser with zero cloud uploads">● Local / Zero-PHI</span>
+      <button id="btn-sw-update" class="btn btn-sm btn-outline hidden" title="A newer offline version is ready; click when safe between cases to reload">↻ Update Ready</button>
       <button id="btn-install-pwa" class="btn btn-sm btn-outline hidden">Install PWA</button>
       <button id="btn-dual-screen" class="btn btn-sm btn-outline" title="Open clean full-screen patient stimulus display in a second window or external screen">Dual Screen ↗</button>
     </div>
@@ -101,7 +102,7 @@
     </section>
 
     <!-- ==================== TAB 1: SETUP & PRE-OP BASELINE ==================== -->
-    <section id="tab-setup" class="tab-panel active no-print">
+    <section id="tab-setup" class="tab-panel active no-print" role="tabpanel" aria-labelledby="nav-tab-setup">
       <div class="setup-grid">
         <div class="card">
           <div class="card-header">
@@ -205,11 +206,11 @@
               <div class="kdef-pack-buttons">
                 <label class="btn btn-xs btn-outline file-upload-btn" title="Stream 42 curated KDEF + 14 AKDEF straight-gaze faces directly from KDEF_and_AKDEF.zip into browser IndexedDB">
                   📦 Import KDEF_and_AKDEF.zip
-                  <input type="file" id="input-kdef-zip" accept=".zip,application/zip" hidden />
+                  <input type="file" id="input-kdef-zip" class="sr-only" accept=".zip,application/zip" />
                 </label>
                 <label class="btn btn-xs btn-outline file-upload-btn" title="Import straight-gaze KDEF/AKDEF images from an extracted local folder">
                   📂 Import KDEF Folder
-                  <input type="file" id="input-kdef-folder" webkitdirectory directory multiple hidden />
+                  <input type="file" id="input-kdef-folder" class="sr-only" webkitdirectory directory multiple />
                 </label>
                 <button type="button" id="btn-kdef-clear" class="btn btn-xs btn-outline btn-danger-text hidden">Clear Local Pack</button>
               </div>
@@ -245,7 +246,7 @@
     </section>
 
     <!-- ==================== TAB 2: LIVE OR MAPPING CONSOLE ==================== -->
-    <section id="tab-mapping" class="tab-panel no-print">
+    <section id="tab-mapping" class="tab-panel no-print" role="tabpanel" aria-labelledby="nav-tab-mapping">
       <div id="protocol-advisor-bar" class="protocol-advisor-bar"></div>
 
       <div class="or-workspace">
@@ -459,7 +460,7 @@
     </section>
 
     <!-- ==================== TAB 3: CORTICAL MAP & SPATIAL BIOPSY VIALS ==================== -->
-    <section id="tab-cortex" class="tab-panel no-print">
+    <section id="tab-cortex" class="tab-panel no-print" role="tabpanel" aria-labelledby="nav-tab-cortex">
       <div class="cortex-grid">
         <div id="map-card" class="card map-card">
           <div class="card-header">
@@ -592,7 +593,7 @@
     </section>
 
     <!-- ==================== TAB 4: REPORT & ZERO-CLOUD EXPORT ==================== -->
-    <section id="tab-report" class="tab-panel">
+    <section id="tab-report" class="tab-panel" role="tabpanel" aria-labelledby="nav-tab-report">
       <div class="export-toolbar no-print">
         <div class="export-group">
           <button id="btn-print-report" class="btn btn-primary">🖨️ Print / Save PDF Chart Sheet</button>
@@ -604,7 +605,7 @@
         <div class="export-group">
           <label class="btn btn-outline file-upload-btn">
             ⬆ Import Case JSON
-            <input type="file" id="input-import-json" accept="application/json,.json" hidden />
+            <input type="file" id="input-import-json" class="sr-only" accept="application/json,.json" />
           </label>
         </div>
       </div>
@@ -613,7 +614,7 @@
     </section>
 
     <!-- ==================== TAB 5: PROTOCOLS & VERIFIED REFERENCES ==================== -->
-    <section id="tab-refs" class="tab-panel no-print">
+    <section id="tab-refs" class="tab-panel no-print" role="tabpanel" aria-labelledby="nav-tab-refs">
       <div class="refs-layout">
         <div class="card">
           <div class="card-header">
@@ -640,6 +641,6 @@
 
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=2.5.0"></script>
+  <script type="module" src="./js/app.js?v=2.6.0"></script>
 </body>
 </html>

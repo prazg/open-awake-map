@@ -116,11 +116,10 @@ def main() -> int:
         candidates = []
         for name in zf.namelist():
             meta = classify_name(name)
-            if not meta or meta["id"] in seen:
+            if not meta:
                 continue
             if meta["kind"] == "kdef" and meta["actor"] not in curated_set:
                 continue
-            seen.add(meta["id"])
             candidates.append((name, meta))
 
         candidates.sort(key=lambda item: (
@@ -130,10 +129,13 @@ def main() -> int:
         ))
 
         for name, meta in candidates:
+            if meta["id"] in seen:
+                continue
             raw = zf.read(name)
             if not is_valid_image_bytes(raw):
                 print(f"Skipping invalid image payload: {name}", file=sys.stderr)
                 continue
+            seen.add(meta["id"])
             dest = out_dir / meta["file"]
             dest.write_bytes(raw)
             total_bytes += len(raw)

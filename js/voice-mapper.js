@@ -2,8 +2,9 @@
  * Surgeon OR Voice-Command Dictation & FreeSurfer Auto-Mapping Engine (Phase 2)
  *
  * Zero-dependency clinical neuroinformatics voice command parser + browser ASR controller:
- *  - Resolves all 34 FreeSurfer Desikan-Killiany (aparc) lateral & medial parcels from spoken
- *    neurosurgical dictation using clinical aliases, ASR phonetic rescue, and bounded Levenshtein.
+ *  - Resolves all 33 FreeSurfer Desikan-Killiany (aparc) lateral & medial parcels (32 cortical +
+ *    corpus callosum) from spoken neurosurgical dictation using clinical aliases, ASR phonetic
+ *    rescue, and bounded Levenshtein matching.
  *  - Enforces awake-OR clinical safety guardrails:
  *      1. Automatic pause during the 4.0-second Penfield stimulation window.
  *      2. Push-to-Talk default + optional Wake-Word gating ("Map...", "Tag...", "Biopsy...").
@@ -22,11 +23,20 @@ import {
 
 export const AUTO_COMMIT_CONFIDENCE_THRESHOLD = 0.85;
 
+const SPOKEN_TENS = {
+  twenty: 20, thirty: 30, forty: 40, fifty: 50
+};
+
+const SPOKEN_ONES = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9
+};
+
 const SPOKEN_NUMBERS = {
   zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5',
   six: '6', seven: '7', eight: '8', nine: '9', ten: '10',
   eleven: '11', twelve: '12', thirteen: '13', fourteen: '14', fifteen: '15',
-  sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20'
+  sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20',
+  thirty: '30', forty: '40', fifty: '50'
 };
 
 const NATO_LETTERS = {
@@ -60,8 +70,9 @@ const ASR_PHONETIC_FIXES = [
 ];
 
 const EXTRA_CLINICAL_SYNONYMS = {
-  parsopercularis: ['broca area', 'broca speech', 'inferior frontal opercularis'],
+  parsopercularis: ['broca area', 'inferior frontal opercularis'],
   parstriangularis: ['broca anterior', 'inferior frontal triangularis'],
+  parsorbitalis: ['inferior frontal orbitalis'],
   precentral: ['motor cortex', 'hand motor', 'face motor', 'ventral premotor'],
   postcentral: ['sensory cortex', 'somatosensory', 'somatosensory cortex'],
   superiortemporal: ['wernicke area', 'wernicke region', 'superior temporal gyrus'],
@@ -71,12 +82,13 @@ const EXTRA_CLINICAL_SYNONYMS = {
   inferiorparietal: ['angular', 'angular gyrus', 'inferior parietal lobule'],
   superiorparietal: ['superior parietal lobule'],
   superiorfrontal: ['supplementary motor area', 'medial frontal', 'superior frontal gyrus', 'sma proper'],
-  caudalmiddlefrontal: ['dorsal premotor', 'frontal eye field', 'middle frontal gyrus'],
-  rostralmiddlefrontal: ['dorsolateral prefrontal', 'prefrontal cortex'],
+  caudalmiddlefrontal: ['dorsal premotor', 'frontal eye field', 'posterior middle frontal'],
+  rostralmiddlefrontal: ['dorsolateral prefrontal', 'prefrontal cortex', 'middle frontal gyrus'],
   insula: ['anterior insula', 'posterior insula', 'insular lobe'],
   pericalcarine: ['visual cortex', 'calcarine sulcus', 'calcarine cortex'],
   caudalanteriorcingulate: ['dorsal cingulate', 'midcingulate'],
   rostralanteriorcingulate: ['ventral anterior cingulate'],
+  isthmuscingulate: ['isthmus of cingulate', 'isthmus of the cingulate', 'isthmus of cingulate gyrus'],
   paracentral: ['foot area', 'leg area', 'medial motor strip']
 };
 
@@ -137,14 +149,28 @@ function escapeRegex(str) {
 
 function normalizeSpokenNumbers(text) {
   let out = text;
-  // Convert "three point five" -> "3.5"
+  // Convert compound tens + ones ("forty four" -> "44", "twenty two" -> "22")
+  const tensWords = Object.keys(SPOKEN_TENS).join('|');
+  const onesWords = Object.keys(SPOKEN_ONES).join('|');
+  const compoundRe = new RegExp(`\\b(${tensWords})[\\s-]+(${onesWords})\\b`, 'gi');
+  out = out.replace(compoundRe, (_, t, o) => String(SPOKEN_TENS[t.toLowerCase()] + SPOKEN_ONES[o.toLowerCase()]));
+
+  // Convert "<num> point <num>" -> "3.5"
   const numWords = Object.keys(SPOKEN_NUMBERS).join('|');
-  const decRe = new RegExp(`\\b(${numWords})\\s+point\\s+(${numWords}|\\d)\\b`, 'gi');
+  const decRe = new RegExp(`\\b(${numWords}|\\d+)\\s+point\\s+(${numWords}|\\d)\\b`, 'gi');
   out = out.replace(decRe, (_, a, b) => {
     const da = SPOKEN_NUMBERS[a.toLowerCase()] ?? a;
     const db = SPOKEN_NUMBERS[b.toLowerCase()] ?? b;
     return `${da}.${db}`;
   });
+
+  // Convert leading "point five" / "point 5" -> "0.5" (prevents 10x current overstatement)
+  const leadPointRe = new RegExp(`(?:^|\\s)point\\s+(${numWords}|\\d)\\b`, 'gi');
+  out = out.replace(leadPointRe, (full, b) => {
+    const db = SPOKEN_NUMBERS[b.toLowerCase()] ?? b;
+    return `${full.startsWith(' ') ? ' ' : ''}0.${db}`;
+  });
+
   const wordRe = new RegExp(`\\b(${numWords})\\b`, 'gi');
   out = out.replace(wordRe, (m) => SPOKEN_NUMBERS[m.toLowerCase()] ?? m);
   return out;
@@ -153,10 +179,11 @@ function normalizeSpokenNumbers(text) {
 export function normalizeVoiceTranscript(raw) {
   let text = String(raw || '').trim().toLowerCase();
   text = text.replace(/[,;:!?]+/g, ' ').replace(/\s+/g, ' ').trim();
+  // Normalize spoken numbers FIRST so "M one" -> "m 1" -> "m1" and "BA forty four" -> "ba 44" -> "ba44" in one pass
+  text = normalizeSpokenNumbers(text);
   for (const [re, rep] of ASR_PHONETIC_FIXES) {
     text = text.replace(re, rep);
   }
-  text = normalizeSpokenNumbers(text);
   return text.replace(/\s+/g, ' ').trim();
 }
 
@@ -229,10 +256,10 @@ export function resolveParcelFromSpeech(rawTranscript) {
 }
 
 function detectExplicitHemisphere(normText) {
-  // Strip clinical contralateral deficit phrases so "left neglect" on a right-hemi case is NOT misread as Left Hemisphere
+  // Strip clinical contralateral deficit phrases (including hyphenated "right-sided" / "left-sided")
   const stripped = normText
     .replace(/\b(?:all\s+right|alright|right\s+now|rightward|leftward)\b/gi, ' ')
-    .replace(/\b(?:left|right)\s+(?:hemispatial\s+)?(?:neglect|weakness|palsy|arm|hand|leg|foot|face|facial|numbness|paresthesia|visual|hemianopia|sided|field)\b/gi, ' ');
+    .replace(/\b(?:left|right)[\s-]+(?:hemispatial[\s-]+)?(?:neglect|weakness|palsy|arm|hand|leg|foot|face|facial|numbness|paresthesia|visual|hemianopia|sided|field)\b/gi, ' ');
 
   const hasLeft = /\b(?:left|lh)\b/i.test(stripped);
   const hasRight = /\b(?:right|rh)\b/i.test(stripped);
@@ -244,13 +271,20 @@ function detectExplicitHemisphere(normText) {
 function resolveSurfaceForParcel(hemisphere, parcelId, normText) {
   const latSurf = getFreeSurferSurface(hemisphere, 'lateral');
   const medSurf = getFreeSurferSurface(hemisphere, 'medial');
-  const inLat = latSurf.parcels.some((p) => p.id === parcelId);
-  const inMed = medSurf.parcels.some((p) => p.id === parcelId);
+  const latParcel = latSurf.parcels.find((p) => p.id === parcelId);
+  const medParcel = medSurf.parcels.find((p) => p.id === parcelId);
+  // Ignore microscopic boundary slivers (e.g., 27px^2 rh-superiorparietal medial edge)
+  const inLat = Boolean(latParcel && (latParcel.area || 0) >= 200);
+  const inMed = Boolean(medParcel && (medParcel.area || 0) >= 200);
 
   if (inMed && !inLat) return 'medial';
   if (inLat && !inMed) return 'lateral';
+  if (!inLat && !inMed) {
+    if (medParcel && !latParcel) return 'medial';
+    return 'lateral';
+  }
 
-  // Present on both (e.g., superiorfrontal)
+  // Present substantially on both (e.g., superiorfrontal)
   if (/\b(?:medial|mesial|interhemispheric|sma|pre-sma|supplementary\s+motor)\b/i.test(normText)) {
     return 'medial';
   }
@@ -321,25 +355,35 @@ export function computeVoicePinCoords(hemisphere, surface, parcelId, existingPin
   };
 }
 
-function parseTagToken(normText, fallbackTag = '1') {
-  const m = normText.match(/\b(?:tag|site|number|marker|label|electrode)\s+([a-z0-9]{1,8})\b/i);
+function extractTagToken(normText, fallbackTag = '1') {
+  const m = normText.match(/\b(?:tag|site|number|marker|label|electrode)\s+([a-z0-9]{1,6})\b/i);
   if (m) {
     const raw = m[1].toLowerCase();
-    if (NATO_LETTERS[raw]) return NATO_LETTERS[raw];
-    if (/^\d{1,3}$/.test(raw) || /^[a-z]$/i.test(raw)) return raw.toUpperCase();
+    const tagVal = NATO_LETTERS[raw]
+      ? NATO_LETTERS[raw]
+      : (/^[a-z0-9]{1,6}$/i.test(raw) && !/^(?:is|at|on|in|to|of|the|and|for|with|left|right|medial|lateral|cortical|subcortical|negative|normal)$/i.test(raw)
+          ? raw.toUpperCase()
+          : null);
+    if (tagVal) {
+      // Strip matched tag phrase so alphanumeric tags like "Tag M1" don't collide with M1 anatomy
+      const cleaned = normText.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
+      return { tag: tagVal, textWithoutTag: cleaned };
+    }
   }
-  // Terse leading digit in PTT mode (e.g., "2 pars opercularis speech arrest")
   const lead = normText.match(/^(\d{1,2})\b/);
-  if (lead) return lead[1];
-  return String(fallbackTag || '1').toUpperCase();
+  if (lead) {
+    return { tag: lead[1], textWithoutTag: normText.slice(lead[0].length).trim() };
+  }
+  return { tag: String(fallbackTag || '1').toUpperCase(), textWithoutTag: normText };
 }
 
 function parseCurrentMa(normText, fallbackMa = 2.0) {
-  const m = normText.match(/\b(\d{1,2}(?:\.\d)?)\s*(?:ma|milliamps?|milli\s*amps?)\b/i)
-    || normText.match(/\bat\s+(\d{1,2}(?:\.\d)?)\b/i);
+  const m = normText.match(/(?<![.\d])(\d{1,2}(?:\.\d)?|\.\d)\s*(?:ma|milliamps?|milli\s*amps?)\b/i)
+    || normText.match(/\bat\s+(?<![.\d])(\d{1,2}(?:\.\d)?|\.\d)\b/i);
   if (m) {
     const val = Number(m[1]);
-    if (Number.isFinite(val) && val >= 0.5 && val <= 15) {
+    // Cap at 12.0 mA to match clinical UI stepper (#btn-ma-up)
+    if (Number.isFinite(val) && val >= 0.5 && val <= 12.0) {
       return Number(val.toFixed(1));
     }
   }
@@ -424,49 +468,52 @@ export function parseVoiceCommand(rawTranscript, context = {}) {
     };
   }
 
-  const parcelMatch = resolveParcelFromSpeech(norm);
+  const { tag, textWithoutTag } = extractTagToken(norm, activeTag);
+  const parcelMatch = resolveParcelFromSpeech(textWithoutTag);
 
   // Inspect ROI intent
   if (/^(?:inspect|show|highlight|identify)\b/i.test(norm)) {
-    if (!parcelMatch) {
+    const inspMatch = resolveParcelFromSpeech(norm);
+    if (!inspMatch) {
       return { kind: 'unrecognized', raw: rawTranscript, message: `Could not match a FreeSurfer gyrus in "${rawTranscript}".` };
     }
-    const surface = resolveSurfaceForParcel(hemisphere, parcelMatch.parcelId, norm);
-    const meta = FS_DK_PARCEL_META[parcelMatch.parcelId];
+    const surface = resolveSurfaceForParcel(hemisphere, inspMatch.parcelId, norm);
+    const meta = FS_DK_PARCEL_META[inspMatch.parcelId];
     return {
       kind: 'inspect',
       raw: rawTranscript,
-      parcelId: parcelMatch.parcelId,
-      fsLabel: formatFreeSurferLabel(hemisphere, parcelMatch.parcelId),
-      fsParcelName: meta?.name || parcelMatch.parcelId,
+      parcelId: inspMatch.parcelId,
+      fsLabel: formatFreeSurferLabel(hemisphere, inspMatch.parcelId),
+      fsParcelName: meta?.name || inspMatch.parcelId,
       surface,
-      confidence: parcelMatch.confidence,
+      confidence: inspMatch.confidence,
       autoCommitEligible: true
     };
   }
 
   // Biopsy vial intent
   if (/\b(?:biopsy|vial|specimen)\b/i.test(norm)) {
-    if (!parcelMatch) {
+    const bioMatch = resolveParcelFromSpeech(norm);
+    if (!bioMatch) {
       return { kind: 'unrecognized', raw: rawTranscript, message: `Specify an anatomical gyrus for the biopsy (e.g., "Biopsy vial 2, enhancing core, superior temporal").` };
     }
-    const surface = resolveSurfaceForParcel(hemisphere, parcelMatch.parcelId, norm);
-    const meta = FS_DK_PARCEL_META[parcelMatch.parcelId];
+    const surface = resolveSurfaceForParcel(hemisphere, bioMatch.parcelId, norm);
+    const meta = FS_DK_PARCEL_META[bioMatch.parcelId];
     const dirMod = detectDirectionModifier(norm);
-    const coords = computeVoicePinCoords(hemisphere, surface, parcelMatch.parcelId, existingPins, dirMod);
+    const coords = computeVoicePinCoords(hemisphere, surface, bioMatch.parcelId, existingPins, dirMod);
     return {
       kind: 'biopsy',
       raw: rawTranscript,
       vialId: parseVialId(norm),
       zone: parseBiopsyZone(norm),
-      parcelId: parcelMatch.parcelId,
-      fsLabel: formatFreeSurferLabel(hemisphere, parcelMatch.parcelId),
-      fsParcelName: meta?.name || parcelMatch.parcelId,
+      parcelId: bioMatch.parcelId,
+      fsLabel: formatFreeSurferLabel(hemisphere, bioMatch.parcelId),
+      fsParcelName: meta?.name || bioMatch.parcelId,
       surface,
       coords,
-      confidence: parcelMatch.confidence,
-      matchType: parcelMatch.matchType,
-      autoCommitEligible: parcelMatch.confidence >= AUTO_COMMIT_CONFIDENCE_THRESHOLD
+      confidence: bioMatch.confidence,
+      matchType: bioMatch.matchType,
+      autoCommitEligible: bioMatch.confidence >= AUTO_COMMIT_CONFIDENCE_THRESHOLD
     };
   }
 
@@ -479,15 +526,14 @@ export function parseVoiceCommand(rawTranscript, context = {}) {
     };
   }
 
-  const tag = parseTagToken(norm, activeTag);
-  const depth = /\b(?:subcortical|white\s+matter|deep|sub\s+cortical)\b/i.test(norm)
+  const depth = /\b(?:subcortical|white\s+matter|deep|sub\s+cortical)\b/i.test(textWithoutTag)
     ? 'subcortical'
-    : (/\bcortical\b/i.test(norm) ? 'cortical' : depthDefault);
-  const currentMa = parseCurrentMa(norm, currentMaDefault);
-  const outcome = parseOutcome(norm, parcelMatch.matchedPhrase);
-  const surface = resolveSurfaceForParcel(hemisphere, parcelMatch.parcelId, norm);
+    : (/\bcortical\b/i.test(textWithoutTag) ? 'cortical' : depthDefault);
+  const currentMa = parseCurrentMa(textWithoutTag, currentMaDefault);
+  const outcome = parseOutcome(textWithoutTag, parcelMatch.matchedPhrase);
+  const surface = resolveSurfaceForParcel(hemisphere, parcelMatch.parcelId, textWithoutTag);
   const meta = FS_DK_PARCEL_META[parcelMatch.parcelId];
-  const dirMod = detectDirectionModifier(norm);
+  const dirMod = detectDirectionModifier(textWithoutTag);
   const coords = computeVoicePinCoords(hemisphere, surface, parcelMatch.parcelId, existingPins, dirMod);
 
   return {
@@ -528,6 +574,7 @@ export class VoiceDictationController {
     this.triggerMode = 'ptt';
     this.recognition = null;
     this._shouldKeepRunning = false;
+    this._restartTimer = null;
   }
 
   async probeCapabilities() {
@@ -589,11 +636,13 @@ export class VoiceDictationController {
     }
 
     rec.onstart = () => {
+      if (this.recognition !== rec) return;
       this.listening = true;
       this._emitState();
     };
 
     rec.onresult = (event) => {
+      if (this.recognition !== rec) return;
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
@@ -609,6 +658,7 @@ export class VoiceDictationController {
     };
 
     rec.onerror = (event) => {
+      if (this.recognition !== rec) return;
       const code = event?.error || 'unknown';
       if (code === 'no-speech' || code === 'aborted') return;
       if (code === 'not-allowed' || code === 'service-not-allowed') {
@@ -623,10 +673,13 @@ export class VoiceDictationController {
     };
 
     rec.onend = () => {
+      if (this.recognition !== rec) return;
       this.listening = false;
       this.onInterim('');
       if (this._shouldKeepRunning && this.triggerMode === 'wake_word' && !this.pausedForStim) {
-        setTimeout(() => {
+        if (this._restartTimer) clearTimeout(this._restartTimer);
+        this._restartTimer = setTimeout(() => {
+          this._restartTimer = null;
           if (this._shouldKeepRunning && !this.pausedForStim && !this.listening) {
             this.start();
           }
@@ -655,9 +708,15 @@ export class VoiceDictationController {
 
   stop() {
     this._shouldKeepRunning = false;
-    if (this.recognition) {
-      try { this.recognition.stop(); } catch {}
-      this.recognition = null;
+    this.pausedForStim = false;
+    if (this._restartTimer) {
+      clearTimeout(this._restartTimer);
+      this._restartTimer = null;
+    }
+    const oldRec = this.recognition;
+    this.recognition = null;
+    if (oldRec) {
+      try { oldRec.stop(); } catch {}
     }
     this.listening = false;
     this.onInterim('');
@@ -676,6 +735,10 @@ export class VoiceDictationController {
   pauseForStimulation() {
     if (this.listening || this._shouldKeepRunning) {
       this.pausedForStim = true;
+      if (this._restartTimer) {
+        clearTimeout(this._restartTimer);
+        this._restartTimer = null;
+      }
       if (this.recognition) {
         try { this.recognition.stop(); } catch {}
       }

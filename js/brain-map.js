@@ -113,34 +113,99 @@ export function normalizeLoadedState(defaultState, parsed) {
   const { schema: _legacySchema, exportedAt: _legacyExportedAt, ...restSrc } = src;
   const rawSettings = src.settings && typeof src.settings === 'object' ? src.settings : {};
 
+  const rawCase = src.caseInfo && typeof src.caseInfo === 'object' && !Array.isArray(src.caseInfo) ? src.caseInfo : {};
+  const defCase = defaultState.caseInfo || {};
+  const safeCaseInfo = {
+    ...defCase,
+    ...rawCase,
+    caseId: typeof rawCase.caseId === 'string' && rawCase.caseId.trim() ? rawCase.caseId : (defCase.caseId || 'OR-CASE'),
+    hemisphere: rawCase.hemisphere === 'right' ? 'right' : (rawCase.hemisphere === 'left' ? 'left' : (defCase.hemisphere === 'right' ? 'right' : 'left')),
+    region: typeof rawCase.region === 'string' && rawCase.region ? rawCase.region : (defCase.region || 'Frontal / IFG (Broca / SMA / FAT)'),
+    adjunct: typeof rawCase.adjunct === 'string' && rawCase.adjunct ? rawCase.adjunct : (defCase.adjunct || 'White-light Microsurgery'),
+    l1: typeof rawCase.l1 === 'string' && rawCase.l1 ? rawCase.l1 : (defCase.l1 || 'ne'),
+    l2: typeof rawCase.l2 === 'string' && rawCase.l2 ? rawCase.l2 : (defCase.l2 || 'en'),
+    pack: typeof rawCase.pack === 'string' && rawCase.pack ? rawCase.pack : (defCase.pack || 'south_asia')
+  };
+
   const mapPins = Array.isArray(src.mapPins)
     ? src.mapPins
         .filter((p) => p && typeof p === 'object' && typeof p.x === 'number' && Number.isFinite(p.x) && typeof p.y === 'number' && Number.isFinite(p.y))
-        .map((p) => ({
+        .map((p, idx) => ({
           ...p,
+          id: typeof p.id === 'string' && p.id ? p.id : `pin-migrated-${idx + 1}`,
+          tag: String(p.tag ?? '1').trim().toUpperCase() || '1',
+          depth: p.depth === 'subcortical' ? 'subcortical' : 'cortical',
           surface: p.surface === 'medial' ? 'medial' : 'lateral',
-          fsParcel: p.fsParcel || null,
-          fsParcelName: p.fsParcelName || null
+          fsParcel: typeof p.fsParcel === 'string' && p.fsParcel ? p.fsParcel : null,
+          fsParcelName: typeof p.fsParcelName === 'string' && p.fsParcelName ? p.fsParcelName : null
         }))
     : [];
 
   const biopsies = Array.isArray(src.biopsies)
     ? src.biopsies
-        .filter((b) => b && typeof b === 'object')
-        .map((b) => {
+        .filter((b) => b && typeof b === 'object' && !Array.isArray(b))
+        .map((b, idx) => {
+          const baseBio = {
+            ...b,
+            id: typeof b.id === 'string' && b.id ? b.id : `bio-migrated-${idx + 1}`,
+            vialId: typeof b.vialId === 'string' && b.vialId.trim() ? b.vialId.trim() : `BIO-${String(idx + 1).padStart(2, '0')}`,
+            zone: typeof b.zone === 'string' && b.zone ? b.zone : 'enhancing_core',
+            adjunctStatus: typeof b.adjunctStatus === 'string' ? b.adjunctStatus : 'Not Applicable',
+            fixative: typeof b.fixative === 'string' ? b.fixative : 'nbf_10',
+            nearestTag: typeof b.nearestTag === 'string' ? b.nearestTag : '',
+            notes: typeof b.notes === 'string' ? b.notes : ''
+          };
           const hasCoords = typeof b.x === 'number' && Number.isFinite(b.x) && typeof b.y === 'number' && Number.isFinite(b.y);
           if (!hasCoords) {
-            const { x: _x, y: _y, surface: _s, fsParcel: _fp, fsParcelName: _fpn, ...cleanBio } = b;
+            const { x: _x, y: _y, surface: _s, fsParcel: _fp, fsParcelName: _fpn, ...cleanBio } = baseBio;
             return cleanBio;
           }
           return {
-            ...b,
+            ...baseBio,
             surface: b.surface === 'medial' ? 'medial' : 'lateral',
-            fsParcel: b.fsParcel || null,
-            fsParcelName: b.fsParcelName || null
+            fsParcel: typeof b.fsParcel === 'string' && b.fsParcel ? b.fsParcel : null,
+            fsParcelName: typeof b.fsParcelName === 'string' && b.fsParcelName ? b.fsParcelName : null
           };
         })
     : [];
+
+  const trials = Array.isArray(src.trials)
+    ? src.trials
+        .filter((t) => t && typeof t === 'object' && !Array.isArray(t))
+        .map((t, idx) => ({
+          ...t,
+          id: typeof t.id === 'string' && t.id ? t.id : `tr-migrated-${idx + 1}`,
+          timestamp: typeof t.timestamp === 'string' && t.timestamp ? t.timestamp : new Date().toISOString(),
+          tag: String(t.tag ?? '1').trim().toUpperCase() || '1',
+          depth: t.depth === 'subcortical' ? 'subcortical' : 'cortical',
+          currentMa: Number.isFinite(Number(t.currentMa)) ? Number(t.currentMa) : 0,
+          durationSec: Number.isFinite(Number(t.durationSec)) ? Number(t.durationSec) : 0,
+          taskMode: typeof t.taskMode === 'string' ? t.taskMode : 'naming',
+          languageCode: typeof t.languageCode === 'string' && t.languageCode ? t.languageCode : safeCaseInfo.l1,
+          stimulusId: typeof t.stimulusId === 'string' ? t.stimulusId : '',
+          stimulusLabel: typeof t.stimulusLabel === 'string' ? t.stimulusLabel : '',
+          outcome: typeof t.outcome === 'string' && t.outcome ? t.outcome : 'normal',
+          metricValue: typeof t.metricValue === 'string' ? t.metricValue : '',
+          notes: typeof t.notes === 'string' ? t.notes : ''
+        }))
+    : [];
+
+  const seizures = Array.isArray(src.seizures)
+    ? src.seizures
+        .filter((s) => s && typeof s === 'object' && !Array.isArray(s))
+        .map((s, idx) => ({
+          ...s,
+          id: typeof s.id === 'string' && s.id ? s.id : `sz-migrated-${idx + 1}`,
+          timestamp: typeof s.timestamp === 'string' && s.timestamp ? s.timestamp : new Date().toISOString(),
+          tag: String(s.tag ?? '?'),
+          currentMa: Number.isFinite(Number(s.currentMa)) ? Number(s.currentMa) : String(s.currentMa ?? '0'),
+          durationSec: Number.isFinite(Number(s.durationSec)) ? Number(s.durationSec) : String(s.durationSec ?? '0')
+        }))
+    : [];
+
+  const safeCustomLabels = src.customLabels && typeof src.customLabels === 'object' && !Array.isArray(src.customLabels)
+    ? { ...src.customLabels }
+    : {};
 
   const hasLegacyUnparcellatedPins =
     mapPins.some((p) => !p.fsParcel) ||
@@ -169,7 +234,7 @@ export function normalizeLoadedState(defaultState, parsed) {
   return {
     ...defaultState,
     ...restSrc,
-    caseInfo: { ...(defaultState.caseInfo || {}), ...(src.caseInfo || {}) },
+    caseInfo: safeCaseInfo,
     settings: {
       ...(defaultState.settings || {}),
       ...rawSettings,
@@ -188,12 +253,12 @@ export function normalizeLoadedState(defaultState, parsed) {
         ? rawSettings.voiceReadback
         : Boolean(defaultState.settings?.voiceReadback)
     },
-    excludedStimuli: Array.isArray(src.excludedStimuli) ? [...src.excludedStimuli] : [],
-    customLabels: { ...(src.customLabels || {}) },
-    trials: Array.isArray(src.trials) ? [...src.trials] : [],
+    excludedStimuli: Array.isArray(src.excludedStimuli) ? src.excludedStimuli.filter((x) => typeof x === 'string') : [],
+    customLabels: safeCustomLabels,
+    trials,
     mapPins,
     biopsies,
-    seizures: Array.isArray(src.seizures) ? [...src.seizures] : []
+    seizures
   };
 }
 
@@ -321,12 +386,13 @@ function renderPinsLayer(state, tagStats, { surface = 'lateral', printMode = fal
     .map((b) => {
       const zone = BIOPSY_ZONES[b.zone] || BIOPSY_ZONES.enhancing_core;
       const roiTip = b.fsParcel ? ` (${b.fsParcel})` : '';
+      const safeVial = String(b.vialId || 'BIO');
       return `
         <g class="map-pin-node" data-pin-type="biopsy" data-pin-id="${escapeXml(b.id)}" style="cursor:pointer">
-          <title>${escapeXml(b.vialId)} — ${escapeXml(zone.label)}${escapeXml(roiTip)}</title>
+          <title>${escapeXml(safeVial)} — ${escapeXml(zone.label)}${escapeXml(roiTip)}</title>
           <polygon points="${b.x},${b.y - 15} ${b.x + 15},${b.y} ${b.x},${b.y + 15} ${b.x - 15},${b.y}" fill="${zone.color}" stroke="${strokeCol}" stroke-width="2.5"/>
-          <text x="${b.x}" y="${b.y + 3.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(b.vialId.replace(/^BIO-?/i, 'V'))}</text>
-          <text x="${b.x}" y="${b.y - 19}" text-anchor="middle" fill="${zone.color}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${escapeXml(b.vialId)}</text>
+          <text x="${b.x}" y="${b.y + 3.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(safeVial.replace(/^BIO-?/i, 'V'))}</text>
+          <text x="${b.x}" y="${b.y - 19}" text-anchor="middle" fill="${zone.color}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${escapeXml(safeVial)}</text>
         </g>`;
     }).join('');
 
@@ -373,15 +439,18 @@ export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
 
   const pinsMarkup = renderPinsLayer(state, tagStats, { surface: 'lateral', printMode });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg" id="cortical-svg" data-map-kind="schematic" data-surface="lateral">
+  const svgIdAttr = printMode ? '' : ' id="cortical-svg"';
+  const pinsIdAttr = printMode ? ' class="pins-layer"' : ' id="pins-layer" class="pins-layer"';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg"${svgIdAttr} data-map-kind="schematic" data-surface="lateral">
     <rect width="640" height="420" rx="14" fill="${bg}"/>
     <text x="320" y="26" text-anchor="middle" fill="${orientColor}" font-size="13" font-weight="800" letter-spacing="1.1" font-family="system-ui, sans-serif">${hemiTitle}</text>
     <text x="26" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(-90 26 215)" text-anchor="middle">${anteriorLabel}</text>
     <text x="616" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(90 616 215)" text-anchor="middle">${posteriorLabel}</text>
 
     <g ${transformGroup}>
-      <path d="M405 330c28-8 78-4 102 18 18 16 14 42-12 48-34 8-76-2-94-20z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
-      <path d="M368 338c4 22 14 48 24 64h28c-6-18-8-38-6-58z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
+      <path d="M405 322c28-8 78-4 102 16 18 14 14 36-12 41-34 7-76-2-94-18z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
+      <path d="M368 330c4 18 14 38 22 50h26c-6-14-8-30-6-46z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
       <path d="M108 264c-38-18-56-68-42-116 14-48 56-84 114-98 62-16 146-18 218-2 72 16 132 52 158 106 24 50 18 110-16 142-32 30-86 38-140 34-36-2-64 16-106 26-44 10-90 4-114-18-16-14-18-32-12-46-24 2-46-10-60-28z"
         fill="${brainFill}" stroke="${brainStroke}" stroke-width="4" stroke-linejoin="round"/>
       <ellipse cx="176" cy="232" rx="42" ry="26" fill="#ef4444" opacity="${printMode ? '0.09' : '0.13'}"/>
@@ -400,7 +469,7 @@ export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
 
     ${labelsSvg}
 
-    <g id="pins-layer">
+    <g${pinsIdAttr}>
       ${pinsMarkup}
     </g>
 
@@ -464,7 +533,9 @@ export function buildFreeSurferSvgMarkup(
 
   const pinsMarkup = renderPinsLayer(state, tagStats, { surface: normSurface, printMode });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg" id="freesurfer-svg-${normSurface}" data-map-kind="freesurfer" data-surface="${normSurface}">
+  const fsIdAttr = printMode ? '' : ` id="freesurfer-svg-${normSurface}"`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg"${fsIdAttr} data-map-kind="freesurfer" data-surface="${normSurface}">
     <rect width="640" height="420" rx="14" fill="${bg}"/>
     <text x="320" y="26" text-anchor="middle" fill="${orientColor}" font-size="13" font-weight="800" letter-spacing="1.0" font-family="system-ui, sans-serif">${escapeXml(surf.title)}</text>
     <text x="26" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(-90 26 215)" text-anchor="middle">${escapeXml(surf.leftMarginLabel)}</text>
@@ -493,13 +564,16 @@ export function buildCompositeMapSvgMarkup(
   state,
   { mapView = 'freesurfer', fsSurface = 'both', printMode = true, showLabels = true } = {}
 ) {
+  const hasMedialPins = getMedialPinCount(state) > 0;
+
   if (mapView === 'schematic') {
     return buildCorticalSvgMarkup(state, { printMode });
   }
 
   if (mapView === 'freesurfer') {
-    if (fsSurface === 'lateral' || fsSurface === 'medial') {
-      return buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode, showLabels });
+    const effectiveSurf = (fsSurface === 'lateral' && hasMedialPins) ? 'both' : fsSurface;
+    if (effectiveSurf === 'lateral' || effectiveSurf === 'medial') {
+      return buildFreeSurferSvgMarkup(state, { surface: effectiveSurf, printMode, showLabels });
     }
     const latInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode, showLabels }));
     const medInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode, showLabels }));
@@ -514,9 +588,10 @@ export function buildCompositeMapSvgMarkup(
   // mapView === 'both' (Schematic + FreeSurfer)
   const bg = printMode ? '#ffffff' : '#0b111b';
   const schemInner = stripOuterSvg(buildCorticalSvgMarkup(state, { printMode }));
+  const effectiveBothSurf = (fsSurface === 'lateral' && hasMedialPins) ? 'both' : fsSurface;
 
-  if (fsSurface === 'lateral' || fsSurface === 'medial') {
-    const fsInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode, showLabels }));
+  if (effectiveBothSurf === 'lateral' || effectiveBothSurf === 'medial') {
+    const fsInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: effectiveBothSurf, printMode, showLabels }));
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 420" width="1300" height="420">
       <rect width="1300" height="420" fill="${bg}"/>
       <svg x="0" y="0" width="640" height="420" viewBox="0 0 640 420">${schemInner}</svg>
@@ -539,6 +614,7 @@ export function buildCompositeMapSvgMarkup(
  */
 export function clientToSvgCoords(svgEl, clientX, clientY) {
   const rect = svgEl.getBoundingClientRect();
+  if (!rect.width || !rect.height) return { x: 320, y: 210 };
   const x = Math.round(((clientX - rect.left) / rect.width) * 640);
   const y = Math.round(((clientY - rect.top) / rect.height) * 420);
   return {

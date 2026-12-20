@@ -1,6 +1,6 @@
 # Third-Party Licenses & Open-Access Attributions
 
-OpenAwakeMap's application source code (`*.html`, `*.css`, `js/app.js`, `js/audio.js`, `js/brain-map.js`, `js/export.js`, `js/languages-standard.js`, `js/references.js`, `js/stimuli.js`, `js/dulip-cognitive.js`, `sw.js`) is licensed under the **MIT License** (see [LICENSE](./LICENSE)).
+OpenAwakeMap's application source code (`*.html`, `*.css`, `js/app.js`, `js/audio.js`, `js/brain-map.js`, `js/dulip-cognitive.js`, `js/export.js`, `js/kdef-pack.js`, `js/languages-standard.js`, `js/patient.js`, `js/references.js`, `js/stimuli.js`, `js/voice-mapper.js`, `scripts/prepare_local_kdef.py`, `sw.js`) is licensed under the **MIT License** (see [LICENSE](./LICENSE)).
 
 This repository additionally bundles verified, peer-reviewed open-access scientific stimulus artwork and cortical parcellation vector geometry under their respective upstream open licenses listed below.
 

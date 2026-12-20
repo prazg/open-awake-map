@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.5.0';
+const CACHE_NAME = 'open-awake-map-v2.6.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/icon-192.png',
+  './assets/icon-512.png',
   './assets/apple-touch-icon.png',
   './assets/stimuli/multimap/act_cut.png',
   './assets/stimuli/multimap/act_drink.png',
@@ -36,6 +37,7 @@ const CORE_ASSETS = [
   './js/languages-standard.js',
   './js/stimuli.js',
   './js/dulip-cognitive.js',
+  './js/patient.js',
   './js/references.js',
   './js/freesurfer-dk-atlas.js',
   './js/kdef-pack.js',
@@ -44,9 +46,11 @@ const CORE_ASSETS = [
   './js/export.js'
 ];
 
+// Do NOT call self.skipWaiting() eagerly during install so an OR tablet never reloads mid-craniotomy.
+// Updated workers activate cleanly on next session or when the clinician clicks "Update Ready".
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS))
   );
 });
 
@@ -59,9 +63,10 @@ self.addEventListener('activate', (event) => {
 });
 
 /**
- * Network-First with Offline Cache Fallback:
- * - Online: always fetches latest deployed CSS/JS/HTML and refreshes the offline cache.
- * - Offline / air-gapped OR: falls back cleanly to the precached PWA assets.
+ * Network-First with 3.5s Lie-Fi Timeout & Clean Offline Cache Fallback:
+ * - Never caches local-only licensed KDEF/AKDEF faces (/assets/stimuli/kdef-local/).
+ * - Strips ?v= search strings when updating cache keys so refreshed copies always overwrite precached entries.
+ * - Restricts ./index.html fallback strictly to navigation requests.
  */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
@@ -70,18 +75,36 @@ self.addEventListener('fetch', (event) => {
   // Never cache local-only licensed KDEF/AKDEF faces in the Service Worker
   if (reqUrl.pathname.includes('/assets/stimuli/kdef-local/')) return;
 
-  event.respondWith(
-    fetch(event.request)
+  const cleanUrl = `${reqUrl.origin}${reqUrl.pathname}`;
+
+  const networkWithTimeout = () => {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+    return fetch(event.request, ctrl ? { signal: ctrl.signal } : undefined)
       .then((response) => {
+        if (timer) clearTimeout(timer);
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(cleanUrl, clone));
         }
         return response;
       })
-      .catch(() =>
-        caches.match(event.request, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
-      )
+      .catch((err) => {
+        if (timer) clearTimeout(timer);
+        throw err;
+      });
+  };
+
+  event.respondWith(
+    networkWithTimeout().catch(() =>
+      caches.match(cleanUrl).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') {
+          return caches.match('./index.html');
+        }
+        return new Response('', { status: 503, statusText: 'Offline' });
+      })
+    )
   );
 });
 

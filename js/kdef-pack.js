@@ -136,12 +136,10 @@ export function selectKdefEntries(itemsWithMeta) {
   const akdefItems = valid.filter((it) => it.meta.kind === 'akdef');
 
   let chosenKdef = kdefItems;
-  if (kdefItems.length > 80) {
+  if (kdefItems.length > MAX_CUSTOM_FACES) {
     const curatedSet = new Set(CURATED_KDEF_ACTORS);
     const curatedMatches = kdefItems.filter((it) => curatedSet.has(it.meta.actor));
     chosenKdef = curatedMatches.length > 0 ? curatedMatches : kdefItems.slice(0, MAX_CUSTOM_FACES);
-  } else if (kdefItems.length > MAX_CUSTOM_FACES) {
-    chosenKdef = kdefItems.slice(0, MAX_CUSTOM_FACES);
   }
 
   chosenKdef.sort((a, b) => actorSortComparator(a.meta, b.meta) || a.meta.id.localeCompare(b.meta.id));
@@ -155,7 +153,10 @@ function findEocdOffset(view) {
   const minPos = Math.max(0, view.byteLength - 65557);
   for (let i = view.byteLength - 22; i >= minPos; i--) {
     if (view.getUint32(i, true) === EOCD_SIG) {
-      return i;
+      const commentLen = view.getUint16(i + 20, true);
+      if (i + 22 + commentLen === view.byteLength) {
+        return i;
+      }
     }
   }
   return -1;
@@ -519,6 +520,10 @@ export async function getKdefFaceUrl(kdefId, source, file = null) {
  */
 export async function detectLocalKdefFolder() {
   if (typeof fetch !== 'function') return null;
+  // Skip probing on public *.github.io Pages where assets/stimuli/kdef-local/ is forbidden by KDEF terms
+  if (typeof location !== 'undefined' && /\.github\.io$/i.test(location.hostname || '')) {
+    return null;
+  }
   try {
     const res = await fetch('./assets/stimuli/kdef-local/manifest.json', { cache: 'no-store' });
     if (!res.ok) return null;

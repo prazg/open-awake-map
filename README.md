@@ -10,7 +10,7 @@ OpenAwakeMap turns any standard tablet or laptop into an operating-room cortical
 
 ## Expanded Global & Regional Multilingual Remit (52 Languages)
 
-Designed for **worldwide awake craniotomy centers** as well as deep regional coverage across **Nepal, India, Pakistan, Sri Lanka, Bangladesh, Africa, East/Southeast Asia, Europe, and Latin America** (`1,976` verified object, DuLIP action/verb, and facial emotion labels):
+Designed for **worldwide awake craniotomy centers** as well as deep regional coverage across **Nepal, India, Pakistan, Sri Lanka, Bangladesh, Africa, East/Southeast Asia, Europe, and Latin America** (`2,028` verified object, DuLIP action/verb, and 7-emotion facial labels):
 
 * **Europe & Americas — Standard & DuLIP Languages (16):** `English`, `Dutch (Nederlands — DuLIP origin)`, `German`, `French`, `Spanish`, `Portuguese`, `Italian`, `Russian`, `Polish`, `Ukrainian`, `Turkish`, `Romanian`, `Greek`, `Swedish`, `Czech`, `Hungarian`
 * **Nepal & Himalayan Languages (6):** `Nepali (नेपाली)`, `Newari / Nepal Bhasa (नेपाल भाषा)`, `Gurung / Tamu Kyi (तमु क्यी)`, `Sherpa (शर्वा / ཤར་པ)`, `Limbu / Yakthung (याक्थुङ पान)`, `Rai / Bantawa Kiranti (बान्तावा राई)`

@@ -6,7 +6,7 @@
  * encoding FreeSurfer fsaverage Desikan-Killiany gyral ROIs (Desikan et al., NeuroImage 2006,
  * PMID 16530430; Mowinckel & Vidal-Pineiro, AMPPS 2020, DOI 10.1177/2515245920928009).
  * Includes interior centroids and spoken clinical aliases for interactive ROI logging and
- * future voice-command anatomical site mapping.
+ * voice-command anatomical site mapping.
  */
 
 export const FS_DK_PARCEL_META = {
@@ -114,8 +114,7 @@ export const FS_DK_PARCEL_META = {
       "lateral orbitofrontal",
       "lofc",
       "orbitofrontal",
-      "ba11",
-      "ba47"
+      "ba11"
     ]
   },
   "medialorbitofrontal": {
@@ -429,8 +428,7 @@ export const FS_DK_PARCEL_META = {
     "aliases": [
       "caudal anterior cingulate",
       "dacc",
-      "dorsal acc",
-      "cingulate"
+      "dorsal acc"
     ]
   },
   "posteriorcingulate": {

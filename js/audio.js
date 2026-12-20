@@ -9,6 +9,7 @@ export class StimulationAudioEngine {
     this.ctx = null;
     this.muted = false;
     this.volume = 0.7;
+    this._scheduledStimOscs = [];
   }
 
   ensureContext() {
@@ -53,6 +54,37 @@ export class StimulationAudioEngine {
 
     osc.start(now);
     osc.stop(now + duration + 0.015);
+    return osc;
+  }
+
+  /**
+   * Schedule the full 4.0-second Penfield safety metronome (0s start, 1s/2s/3s ticks,
+   * and 4.0s probe-OFF double-tone) directly on Web Audio's hardware clock so the
+   * 4.0s safety alarm fires on time even when the browser tab is unfocused or obscured.
+   */
+  scheduleStimMetronome(isL2 = false) {
+    this.cancelStimMetronome();
+    const oscs = [];
+    const push = (o) => { if (o) oscs.push(o); };
+    if (isL2) {
+      push(this.playTone({ freq: 660, duration: 0.07, type: 'triangle', gain: 0.65, delay: 0 }));
+      push(this.playTone({ freq: 990, duration: 0.09, type: 'triangle', gain: 0.7, delay: 0.08 }));
+    } else {
+      push(this.playTone({ freq: 880, duration: 0.11, type: 'sine', gain: 0.75, delay: 0 }));
+    }
+    push(this.playTone({ freq: 500, duration: 0.045, type: 'sine', gain: 0.45, delay: 1.0 }));
+    push(this.playTone({ freq: 500, duration: 0.045, type: 'sine', gain: 0.45, delay: 2.0 }));
+    push(this.playTone({ freq: 620, duration: 0.045, type: 'sine', gain: 0.45, delay: 3.0 }));
+    push(this.playTone({ freq: 1046.5, duration: 0.11, type: 'square', gain: 0.5, delay: 4.0 }));
+    push(this.playTone({ freq: 659.25, duration: 0.18, type: 'square', gain: 0.55, delay: 4.13 }));
+    this._scheduledStimOscs = oscs;
+  }
+
+  cancelStimMetronome() {
+    for (const osc of this._scheduledStimOscs) {
+      try { osc.stop(); } catch {}
+    }
+    this._scheduledStimOscs = [];
   }
 
   /** t = 0.0s: Crisp probe-ON acoustic cue (optional pitch shift for L2 bilingual cue) */

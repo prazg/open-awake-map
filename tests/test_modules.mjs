@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import { LANGUAGES, STIMULUS_ITEMS, getStimulusById, renderStimulusVisual, getStimulusProvenance } from '../js/stimuli.js';
+import {
+  LANGUAGES,
+  REGIONAL_PACKS,
+  STIMULUS_ITEMS,
+  getStimulusById,
+  renderStimulusVisual,
+  getStimulusProvenance
+} from '../js/stimuli.js';
 import { ACTION_ITEMS, EMOTION_ITEMS, getEmotionLabel } from '../js/dulip-cognitive.js';
 import {
   CURATED_KDEF_ACTORS,
@@ -730,4 +737,129 @@ test('VoiceDictationController pauses cleanly during 4s DES and auto-resumes wak
   assert.equal(ctrl.pausedForStim, false);
   assert.equal(startCount, 2, 'wake-word mode auto-resumes after DES stops');
   assert.equal(ctrl.listening, true);
+});
+
+test('Audit C1/C2: voice parser handles sub-1mA decimals, isthmuscingulate, Broca speech block, hyphenated sidedness, BA47, spoken M-one, alphanumeric tags, and all 33 parcels', () => {
+  const ctx = { hemisphere: 'left', activeTag: '1', currentMa: 2.0, depth: 'cortical', mapPins: [], triggerMode: 'ptt' };
+
+  // C1: Leading decimal / spoken "point five" must never become 5.0 mA
+  const p5 = parseVoiceCommand('Tag 2, pars opercularis, point five mA, speech arrest', ctx);
+  assert.equal(p5.currentMa, 0.5, '"point five mA" must parse as 0.5 mA');
+  const dot5 = parseVoiceCommand('Tag 2, pars opercularis, .5 mA, speech arrest', ctx);
+  assert.equal(dot5.currentMa, 0.5, '".5 mA" must parse as 0.5 mA');
+  const tooHigh = parseVoiceCommand('Tag 2, pars opercularis, 14 mA, speech arrest', ctx);
+  assert.equal(tooHigh.currentMa, 2.0, 'current above 12.0 mA UI ceiling must not override fallback');
+
+  // C2.1: Isthmus of cingulate gyrus must map to isthmuscingulate, not caudalanteriorcingulate
+  const isth1 = resolveParcelFromSpeech('Isthmus of Cingulate Gyrus');
+  assert.equal(isth1?.parcelId, 'isthmuscingulate');
+  const isth2 = parseVoiceCommand('Tag 2, isthmus of the cingulate, negative', ctx);
+  assert.equal(isth2.parcelId, 'isthmuscingulate');
+  assert.equal(isth2.surface, 'medial');
+
+  // C2.2: "Broca, speech block" must not drop speech_arrest outcome
+  const brocaBlock = parseVoiceCommand('Tag 2, Broca, speech block', ctx);
+  assert.equal(brocaBlock.parcelId, 'parsopercularis');
+  assert.equal(brocaBlock.outcome, 'speech_arrest');
+
+  // C2.3: Hyphenated "right-sided weakness" must not trigger wrong-side lock
+  const hyp = parseVoiceCommand('Tag 2, supramarginal, right-sided weakness', ctx);
+  assert.equal(hyp.kind, 'map_site');
+  assert.equal(hyp.parcelId, 'supramarginal');
+
+  // C2.4: BA47 -> parsorbitalis
+  assert.equal(resolveParcelFromSpeech('BA47')?.parcelId, 'parsorbitalis');
+  assert.equal(resolveParcelFromSpeech('BA forty four')?.parcelId, 'parsopercularis');
+
+  // C2.5: Direct resolveParcelFromSpeech handles spoken "M one"
+  assert.equal(resolveParcelFromSpeech('M one')?.parcelId, 'precentral');
+
+  // C2.7: Alphanumeric tags (B2, M1) preserved without colliding with anatomy
+  const tagB2 = parseVoiceCommand('Tag B2, precentral, negative', ctx);
+  assert.equal(tagB2.tag, 'B2');
+  assert.equal(tagB2.parcelId, 'precentral');
+  const tagM1 = parseVoiceCommand('Tag M1, supramarginal, negative', ctx);
+  assert.equal(tagM1.tag, 'M1');
+  assert.equal(tagM1.parcelId, 'supramarginal');
+
+  // C2.6 & M6: All 33 parcels in FS_DK_PARCEL_META are reachable, and superiorparietal is lateral on both hemis
+  const parcelIds = Object.keys(FS_DK_PARCEL_META);
+  assert.equal(parcelIds.length, 33);
+  for (const pid of parcelIds) {
+    const r = resolveParcelFromSpeech(FS_DK_PARCEL_META[pid].name);
+    assert.equal(r?.parcelId, pid, `Parcel ${pid} should resolve from its canonical name "${FS_DK_PARCEL_META[pid].name}"`);
+  }
+  const spR = parseVoiceCommand('Tag 1, superior parietal, negative', { ...ctx, hemisphere: 'right' });
+  assert.equal(spR.surface, 'lateral');
+});
+
+test('Audit C6/I1/I2/I8/I9/D3/M8: malformed JSON safety, flat Mango SVG, unique print IDs, CSV formula safety, medial-pin export parity, pack counts & AKDEF citation', () => {
+  // C6: Malformed JSON never crashes rendering or exports
+  const def = {
+    caseInfo: { caseId: 'OR-SAFE', hemisphere: 'left', region: 'Frontal', adjunct: 'ioUS', l1: 'en', l2: 'none' },
+    settings: { stimulusArtwork: 'standardized', emotionArtwork: 'kdef_actors', mapView: 'freesurfer', fsSurface: 'both', fsShowLabels: true, voiceTriggerMode: 'ptt', voiceAutoCommit: false, voiceReadback: false },
+    excludedStimuli: [], customLabels: {}, trials: [], mapPins: [], biopsies: [], seizures: []
+  };
+  const safe = normalizeLoadedState(def, {
+    caseInfo: { hemisphere: null, caseId: 123 },
+    customLabels: 'corrupt-string',
+    trials: [{ tag: '1', currentMa: 'bad', outcome: 'normal' }, null],
+    biopsies: [{ id: 'b1', x: 200, y: 180 }, 'bad-row'],
+    seizures: [{ tag: '1', currentMa: 'oops', durationSec: 'bad' }]
+  });
+  assert.equal(safe.caseInfo.hemisphere, 'left');
+  assert.deepEqual(safe.customLabels, {});
+  assert.equal(safe.trials.length, 1);
+  assert.equal(safe.trials[0].currentMa, 0);
+  assert.equal(safe.biopsies.length, 1);
+  assert.ok(typeof safe.biopsies[0].vialId === 'string' && safe.biopsies[0].vialId.length > 0);
+  assert.ok(renderPrintableReportHtml(safe).includes('print-report'));
+  assert.ok(buildTrialsCsvContent(safe).includes('stimulus_kdef_id'));
+  assert.ok(buildBiopsiesCsvContent(safe).includes('freesurfer_parcel'));
+
+  // I1: Mango SVG has no duplicate-ID linearGradient
+  const mango = getStimulusById('mango');
+  assert.ok(!mango.svg.includes('linearGradient') && !mango.svg.includes('url(#'));
+
+  // I2: printMode SVGs omit duplicate static DOM IDs
+  const printSchem = buildCorticalSvgMarkup(safe, { printMode: true });
+  const printFs = buildFreeSurferSvgMarkup(safe, { surface: 'lateral', printMode: true });
+  assert.ok(!printSchem.includes('id="cortical-svg"') && !printSchem.includes('id="pins-layer"'));
+  assert.ok(!printFs.includes('id="freesurfer-svg-lateral"'));
+
+  // I8: CSV formula neutralization preserves signed numeric metrics
+  const formulaState = {
+    ...def,
+    trials: [{
+      id: 't1', timestamp: '2026-12-20T10:00:00Z', tag: '1', depth: 'cortical',
+      currentMa: 2.0, durationSec: 2.0, taskMode: 'bisection', languageCode: 'en',
+      stimulusId: 'lb-1', stimulusLabel: '=HYPERLINK("http://evil")', kdefId: 'FHAS',
+      outcome: 'neglect', metricValue: '+14.5%', notes: '@SUM(A1:A5)'
+    }]
+  };
+  const csv = buildTrialsCsvContent(formulaState);
+  assert.ok(csv.includes("'=HYPERLINK"), 'leading = neutralized');
+  assert.ok(csv.includes("'@SUM"), 'leading @ neutralized');
+  assert.ok(csv.includes(',+14.5%,'), 'signed numeric metric +14.5% preserved');
+
+  // M8: AKDEF citation appears when AKDEF ID (FHAS) used
+  const repHtml = renderPrintableReportHtml(formulaState);
+  assert.ok(repHtml.includes('AKDEF') && repHtml.includes('Litton'), 'AKDEF citation included for FHAS');
+
+  // I9: Medial pins are never silently omitted from SVG or Printable Report even when fsSurface === 'lateral'
+  const medialPinState = {
+    ...def,
+    settings: { ...def.settings, mapView: 'freesurfer', fsSurface: 'lateral' },
+    mapPins: [{ id: 'p-med', tag: '4', depth: 'cortical', surface: 'medial', x: 447, y: 144, fsParcel: 'lh-superiorfrontal' }]
+  };
+  const compMed = buildCompositeMapSvgMarkup(medialPinState, { mapView: 'freesurfer', fsSurface: 'lateral', printMode: true });
+  assert.ok(compMed.includes('FREESURFER DK (MEDIAL)') && compMed.includes('lh-superiorfrontal'));
+  const repMed = renderPrintableReportHtml(medialPinState);
+  assert.ok(repMed.includes('FREESURFER DK (MEDIAL)'));
+
+  // D3: REGIONAL_PACKS item counts match STIMULUS_ITEMS truth
+  for (const pack of Object.values(REGIONAL_PACKS)) {
+    const actualCount = STIMULUS_ITEMS.filter((it) => pack.id === 'all' || it.packs.includes(pack.id)).length;
+    assert.ok(pack.name.includes(`(${actualCount} items)`), `Pack "${pack.id}" name "${pack.name}" must match actual ${actualCount} items`);
+  }
 });

@@ -33,7 +33,11 @@ function safeSlug(str) {
 }
 
 function csvCell(val) {
-  const str = String(val ?? '');
+  let str = String(val ?? '');
+  // Neutralize spreadsheet formula injection while preserving signed numeric metrics (+12.5%, -4.2%)
+  if (/^[=@\t\r]/.test(str) || (/^[+-]/.test(str) && !/^[+-]\d+(?:\.\d+)?%?$/.test(str))) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -67,7 +71,7 @@ export function exportDialectPackJson(state) {
     schema: 'OpenAwakeMap-DialectPack/1.0',
     exportedAt: new Date().toISOString(),
     language: langMeta,
-    contributorNotes: 'Verified pre-operatively by native speaker / clinical team. Submit via PR to js/stimuli.js.',
+    contributorNotes: 'Verified pre-operatively by native speaker / clinical team. Submit via PR to js/stimuli.js or js/languages-standard.js.',
     customOverrides: overrides
   };
   triggerDownload(`OpenAwakeMap_DialectPack_${safeSlug(langCode)}.json`, JSON.stringify(payload, null, 2), 'application/json');
@@ -129,7 +133,8 @@ export function buildTrialsCsvContent(state) {
 
 export function exportTrialsCsv(state) {
   const csv = buildTrialsCsvContent(state);
-  triggerDownload(`OpenAwakeMap_Trials_${safeSlug(state.caseInfo.caseId)}.csv`, csv, 'text/csv;charset=utf-8');
+  // Prepend UTF-8 BOM so Excel displays all 52 scripts (Devanagari, Arabic, CJK, etc.) without mojibake
+  triggerDownload(`OpenAwakeMap_Trials_${safeSlug(state.caseInfo.caseId)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 }
 
 export function buildBiopsiesCsvContent(state) {
@@ -179,7 +184,7 @@ export function buildBiopsiesCsvContent(state) {
 
 export function exportBiopsiesCsv(state) {
   const csv = buildBiopsiesCsvContent(state);
-  triggerDownload(`OpenAwakeMap_BiopsyManifest_${safeSlug(state.caseInfo.caseId)}.csv`, csv, 'text/csv;charset=utf-8');
+  triggerDownload(`OpenAwakeMap_BiopsyManifest_${safeSlug(state.caseInfo.caseId)}.csv`, `\uFEFF${csv}`, 'text/csv;charset=utf-8');
 }
 
 export function exportCorticalMapSvg(state) {
@@ -204,8 +209,9 @@ function buildReportMapsMarkup(state) {
   }
 
   if (mapView === 'freesurfer') {
-    if (fsSurface === 'lateral' || fsSurface === 'medial') {
-      return `<div class="report-map-box">${buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode: true, showLabels })}</div>`;
+    const effectiveSurf = (fsSurface === 'lateral' && hasMedialPins) ? 'both' : fsSurface;
+    if (effectiveSurf === 'lateral' || effectiveSurf === 'medial') {
+      return `<div class="report-map-box">${buildFreeSurferSvgMarkup(state, { surface: effectiveSurf, printMode: true, showLabels })}</div>`;
     }
     return `
       <div class="report-map-box multi-panel report-panels-2">
@@ -215,20 +221,12 @@ function buildReportMapsMarkup(state) {
   }
 
   // mapView === 'both'
-  const showMedial = fsSurface === 'both' || fsSurface === 'medial' || hasMedialPins;
-  if (!showMedial) {
+  const effectiveBothSurf = (fsSurface === 'lateral' && hasMedialPins) ? 'both' : fsSurface;
+  if (effectiveBothSurf === 'lateral' || effectiveBothSurf === 'medial') {
     return `
       <div class="report-map-box multi-panel report-panels-2">
         <div class="report-panel-cell">${buildCorticalSvgMarkup(state, { printMode: true })}</div>
-        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode: true, showLabels })}</div>
-      </div>`;
-  }
-
-  if (fsSurface === 'medial' && !hasMedialPins) {
-    return `
-      <div class="report-map-box multi-panel report-panels-2">
-        <div class="report-panel-cell">${buildCorticalSvgMarkup(state, { printMode: true })}</div>
-        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode: true, showLabels })}</div>
+        <div class="report-panel-cell">${buildFreeSurferSvgMarkup(state, { surface: effectiveBothSurf, printMode: true, showLabels })}</div>
       </div>`;
   }
 
@@ -312,9 +310,13 @@ export function renderPrintableReportHtml(state) {
   const kdefIdsUsed = Array.from(
     new Set((state.trials || []).map((t) => String(t.kdefId || '').trim()).filter(Boolean))
   ).sort();
+  const hasAkdef = kdefIdsUsed.some((id) => /^[FM](?:HA|SA|AN|AF|SU|DI|NE)S$/i.test(id));
+  const akdefCite = hasAkdef
+    ? '; Lundqvist D &amp; Litton JE (1998), <em>AKDEF</em>, Karolinska Institutet, ISBN 91-630-7164-9'
+    : '';
   const kdefAttributionBlock = kdefIdsUsed.length
     ? `<p class="report-kdef-note">
-         <strong>KDEF / AKDEF Stimuli Presented (Local Licensed Research Pack):</strong> ${kdefIdsUsed.map((id) => escapeHtml(id)).join(', ')} — Lundqvist D, Flykt A, Öhman A (1998), <em>The Karolinska Directed Emotional Faces (KDEF)</em>, Karolinska Institutet, ISBN 91-630-7164-9; Goeleven et al. (2008), DOI 10.1080/02699930701626582.
+         <strong>KDEF / AKDEF Stimuli Presented (Local Licensed Research Pack):</strong> ${kdefIdsUsed.map((id) => escapeHtml(id)).join(', ')} — Lundqvist D, Flykt A, Öhman A (1998), <em>The Karolinska Directed Emotional Faces (KDEF)</em>, Karolinska Institutet, ISBN 91-630-7164-9${akdefCite}; Goeleven et al. (2008), DOI 10.1080/02699930701626582.
        </p>`
     : '';
 

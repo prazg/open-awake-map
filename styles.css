@@ -281,9 +281,33 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.field input:focus, .field select:focus {
+.field input:focus:not(:focus-visible), .field select:focus:not(:focus-visible) {
   outline: none;
+}
+.field input:focus, .field select:focus {
   border-color: var(--primary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.file-upload-btn:focus-within {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.active-art-std {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
 }
 
 .setup-toggles {

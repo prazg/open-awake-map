@@ -12,7 +12,7 @@
  *  - Language metadata & clinical carrier phrase
  *  - All 24 Object Naming labels + Latin phonetic guides
  *  - All 8 DuLIP Action/Verb labels + Latin phonetic guides
- *  - All 6 Facial Emotion labels
+ *  - All 7 Facial Emotion labels (including Disgust)
  */
 
 export const STANDARD_LANGUAGE_GROUPS = [
@@ -57,7 +57,7 @@ export const STANDARD_LANGUAGES = {
 
 /**
  * Complete per-language lexicons for all 26 new standard languages:
- *   objects (24), actions (8), emotions (6)
+ *   objects (24), actions (8), emotions (7)
  */
 export const STANDARD_LEXICONS = {
   nl: {
@@ -1038,7 +1038,7 @@ export const STANDARD_LEXICONS = {
   zu: {
     objects: {
       pot: { text: 'Ibhodwe', phonetic: 'ee-BHOH-dweh' },
-      jerrycan: { text: 'Isigubhu', phonetic: 'ee-see-GOO-bhoo' },
+      jerrycan: { text: 'Isigubhu samanzi', phonetic: 'ee-see-GOO-bhoo sah-MAHN-zee' },
       maize: { text: 'Ummbila', phonetic: 'oom-m-BEE-lah' },
       mango: { text: 'Umango', phonetic: 'oo-MAHN-goh' },
       goat: { text: 'Imbuzi', phonetic: 'eem-BOO-zee' },
@@ -1054,7 +1054,7 @@ export const STANDARD_LEXICONS = {
       knife: { text: 'Ummese', phonetic: 'oom-MEH-seh' },
       shoe: { text: 'Isicathulo', phonetic: 'ee-see-kah-TOO-loh' },
       umbrella: { text: 'Isambulela', phonetic: 'ee-sahm-boo-LEH-lah' },
-      drum: { text: 'Isigubhu', phonetic: 'ee-see-GOO-bhoo' },
+      drum: { text: 'Isigubhu somculo', phonetic: 'ee-see-GOO-bhoo sohm-TSOO-loh' },
       lantern: { text: 'Isibani', phonetic: 'ee-see-BAH-nee' },
       mortar: { text: 'Isigqulo', phonetic: 'ee-see-GOO-loh' },
       tree: { text: 'Isihlahla', phonetic: 'ee-see-HLAH-hlah' },

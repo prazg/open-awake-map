@@ -26,8 +26,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run OpenAwakeMap verification gate
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run OpenAwakeMap static, CSP & Zero-KDEF verification gate
         run: python tests/verify_open_awake_map.py
+
+      - name: Run OpenAwakeMap ES-module unit & regression tests
+        run: node --test tests/test_modules.mjs
 
       - name: Configure Pages
         uses: actions/configure-pages@v6

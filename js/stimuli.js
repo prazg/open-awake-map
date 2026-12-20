@@ -2,10 +2,8 @@
  * Culturally Adapted, Literacy-Free LMIC Neurosurgical Stimulus Packs
  *
  * Expanded South Asian, Himalayan, Indian, Pakistani, Sri Lankan, and Global LMIC Remit:
- *  - 26 Languages across Nepal (Nepali, Newari/Nepal Bhasa, Gurung/Tamu Kyi, Sherpa, Limbu/Yakthung,
- *    Rai/Bantawa), India (Hindi, Punjabi, Bangla, Marathi, Gujarati, Tamil, Telugu, Kannada, Malayalam),
- *    Pakistan (Urdu, Punjabi, Pashto, Sindhi), Sri Lanka (Sinhala, Tamil), and Global LMICs
- *    (English, Swahili, Yoruba, French, Spanish, Portuguese, Arabic).
+ *  - 52 Languages total (26 base South Asian/Himalayan/LMIC languages below + 26 global
+ *    languages merged from js/languages-standard.js).
  *  - Indigenous/Himalayan languages carry `dialectReview: true` so teams verify village/valley
  *    pronunciation with the patient/family during pre-op baseline (editable inline per case!).
  *  - 24 high-contrast, literacy-free inline SVGs (zero text inside patient artwork).
@@ -87,12 +85,12 @@ export const REGIONAL_PACKS = {
   },
   ssa: {
     id: 'ssa',
-    name: 'Sub-Saharan Africa Pack (18 items)',
+    name: 'Sub-Saharan Africa Pack (23 items)',
     description: 'High-frequency household, agricultural & transport items (pot, jerrycan, maize, goat, mango, drum).'
   },
   latam: {
     id: 'latam',
-    name: 'Latin America Pack (18 items)',
+    name: 'Latin America Pack (21 items)',
     description: 'Everyday objects avoiding US-specific bias (maize/choclo, chicken, fish, pot, bicycle, umbrella).'
   }
 };
@@ -254,17 +252,11 @@ export const STIMULUS_ITEMS = [
       ar: { text: 'مانجو', phonetic: 'MAAN-go' }
     },
     svg: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="mgGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#ef4444"/>
-          <stop offset="55%" stop-color="#f59e0b"/>
-          <stop offset="100%" stop-color="#eab308"/>
-        </linearGradient>
-      </defs>
       <path d="M128 36c-2 10-4 18-8 24" stroke="#78350f" stroke-width="8" stroke-linecap="round"/>
       <path d="M124 54c24-22 54-18 60-6-12 20-38 22-60 6z" fill="#16a34a" stroke="#111827" stroke-width="6" stroke-linejoin="round"/>
-      <path d="M122 58c42 0 60 36 52 78-8 44-34 68-66 64-28-4-44-24-40-46 4-18 14-26 12-46-2-28 14-50 42-50z" fill="url(#mgGrad)" stroke="#111827" stroke-width="8" stroke-linejoin="round"/>
-      <path d="M144 84c12 16 14 40 6 62" fill="none" stroke="#fef3c7" stroke-width="7" stroke-linecap="round" opacity="0.7"/>
+      <path d="M122 58c42 0 60 36 52 78-8 44-34 68-66 64-28-4-44-24-40-46 4-18 14-26 12-46-2-28 14-50 42-50z" fill="#f59e0b" stroke="#111827" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M98 70c22-10 50-4 64 20 8 14 8 30 4 44-16-24-40-36-74-30 0-14 2-26 6-34z" fill="#ef4444" opacity="0.55"/>
+      <path d="M144 84c12 16 14 40 6 62" fill="none" stroke="#fef3c7" stroke-width="7" stroke-linecap="round" opacity="0.75"/>
     </svg>`
   },
   {
