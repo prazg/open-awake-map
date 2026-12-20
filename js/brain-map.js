@@ -1,8 +1,15 @@
 /**
- * Interactive Lateral Cerebral Hemisphere SVG Map for Cortical Stimulation Tags
- * and Spatial Biopsy Specimen Registration (Left & Right hemisphere support).
- * Supports both dark OR mode and high-contrast print/export SVG generation.
+ * Interactive Cerebral Hemisphere SVG Map Engine:
+ *   1. Simplified Gyral Schematic (Lateral view, Left & Right)
+ *   2. FreeSurfer Desikan-Killiany (aparc) Vector Parcellation Atlas (Lateral & Medial, Left & Right)
+ *   3. Shared Cortical/Subcortical Stimulation Tag Pins, Spatial Biopsy Specimen Pins,
+ *      Composite Multi-Panel Export, v2.0 State Migration & Wrong-Side Hemisphere Safety Helpers.
  */
+
+import {
+  getFreeSurferSurface,
+  getFreeSurferParcelMeta
+} from './freesurfer-dk-atlas.js';
 
 export const DEFICIT_META = {
   normal: { id: 'normal', label: 'Normal / Negative', short: 'NEG', color: '#22c55e', isDeficit: false },
@@ -23,6 +30,26 @@ export const BIOPSY_ZONES = {
   eloquent_boundary: { id: 'eloquent_boundary', label: 'Eloquent Functional Boundary', short: 'Bound', color: '#f43f5e' },
   subcortical: { id: 'subcortical', label: 'Subcortical White Matter', short: 'Subctx', color: '#14b8a6' },
   necrotic: { id: 'necrotic', label: 'Necrotic / Cystic Center', short: 'Necr', color: '#64748b' }
+};
+
+const LOBE_COLORS_DARK = {
+  frontal: '#1e3a5f',
+  parietal: '#1e4247',
+  temporal: '#3a2d4d',
+  occipital: '#3d3324',
+  cingulate: '#462636',
+  insula: '#283d3b',
+  subcortical_midline: '#232e3f'
+};
+
+const LOBE_COLORS_PRINT = {
+  frontal: '#dbeafe',
+  parietal: '#ccfbf1',
+  temporal: '#ede9fe',
+  occipital: '#fef3c7',
+  cingulate: '#fce7f3',
+  insula: '#d1fae5',
+  subcortical_midline: '#e2e8f0'
 };
 
 /**
@@ -64,7 +91,6 @@ export function summarizeTagStats(trials) {
     const s = stats[key];
     s.confirmedEloquent = s.positives >= 2;
     s.languagesAffected = Array.from(s.languagesAffected);
-    // Determine dominant deficit
     let topOutcome = 'normal';
     let topCount = 0;
     for (const [k, v] of Object.entries(s.deficits)) {
@@ -77,6 +103,145 @@ export function summarizeTagStats(trials) {
     s.color = (DEFICIT_META[s.dominantOutcome] || DEFICIT_META.normal).color;
   }
   return stats;
+}
+
+/**
+ * Normalize loaded localStorage or imported JSON state cleanly across v2.0 -> v2.1 schemas.
+ */
+export function normalizeLoadedState(defaultState, parsed) {
+  const src = parsed && typeof parsed === 'object' ? parsed : {};
+  const rawSettings = src.settings && typeof src.settings === 'object' ? src.settings : {};
+
+  const mapPins = Array.isArray(src.mapPins)
+    ? src.mapPins.map((p) => ({
+        ...p,
+        surface: p.surface === 'medial' ? 'medial' : 'lateral',
+        fsParcel: p.fsParcel || null,
+        fsParcelName: p.fsParcelName || null
+      }))
+    : [];
+
+  const biopsies = Array.isArray(src.biopsies)
+    ? src.biopsies.map((b) => {
+        const hasCoords = typeof b.x === 'number' && typeof b.y === 'number';
+        if (!hasCoords) return { ...b };
+        return {
+          ...b,
+          surface: b.surface === 'medial' ? 'medial' : 'lateral',
+          fsParcel: b.fsParcel || null,
+          fsParcelName: b.fsParcelName || null
+        };
+      })
+    : [];
+
+  const hasLegacyUnparcellatedPins =
+    mapPins.some((p) => !p.fsParcel) ||
+    biopsies.some((b) => typeof b.x === 'number' && !b.fsParcel);
+
+  const resolvedMapView = ['schematic', 'freesurfer', 'both'].includes(rawSettings.mapView)
+    ? rawSettings.mapView
+    : (hasLegacyUnparcellatedPins ? 'schematic' : (defaultState.settings?.mapView || 'freesurfer'));
+
+  const resolvedFsSurface = ['lateral', 'medial', 'both'].includes(rawSettings.fsSurface)
+    ? rawSettings.fsSurface
+    : (defaultState.settings?.fsSurface || 'both');
+
+  const resolvedArtwork = ['standardized', 'vector'].includes(rawSettings.stimulusArtwork)
+    ? rawSettings.stimulusArtwork
+    : (defaultState.settings?.stimulusArtwork || 'standardized');
+
+  return {
+    ...defaultState,
+    ...src,
+    caseInfo: { ...(defaultState.caseInfo || {}), ...(src.caseInfo || {}) },
+    settings: {
+      ...(defaultState.settings || {}),
+      ...rawSettings,
+      stimulusArtwork: resolvedArtwork,
+      mapView: resolvedMapView,
+      fsSurface: resolvedFsSurface,
+      fsShowLabels: typeof rawSettings.fsShowLabels === 'boolean'
+        ? rawSettings.fsShowLabels
+        : (defaultState.settings?.fsShowLabels ?? true)
+    },
+    excludedStimuli: Array.isArray(src.excludedStimuli) ? [...src.excludedStimuli] : [],
+    customLabels: { ...(src.customLabels || {}) },
+    trials: Array.isArray(src.trials) ? [...src.trials] : [],
+    mapPins,
+    biopsies,
+    seizures: Array.isArray(src.seizures) ? [...src.seizures] : []
+  };
+}
+
+/**
+ * Place or move a stimulation tag pin. Each physical sterile tag lives at exactly
+ * one cortical/subcortical location (lateral or medial); moving a tag across surfaces
+ * updates the single entry and clears stale FreeSurfer ROI labels if moved on Schematic.
+ */
+export function upsertTagPin(state, { tag, depth = 'cortical', surface = 'lateral', x, y, fsParcel = null, fsParcelName = null }) {
+  if (!Array.isArray(state.mapPins)) state.mapPins = [];
+  const normTag = String(tag).trim().toUpperCase();
+  const normSurface = surface === 'medial' ? 'medial' : 'lateral';
+  const existing = state.mapPins.find((p) => String(p.tag).trim().toUpperCase() === normTag);
+
+  if (existing) {
+    existing.tag = normTag;
+    existing.depth = depth;
+    existing.surface = normSurface;
+    existing.x = x;
+    existing.y = y;
+    existing.fsParcel = fsParcel || null;
+    existing.fsParcelName = fsParcelName || null;
+    return existing;
+  }
+
+  const created = {
+    id: `pin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    tag: normTag,
+    depth,
+    surface: normSurface,
+    x,
+    y,
+    fsParcel: fsParcel || null,
+    fsParcelName: fsParcelName || null
+  };
+  state.mapPins.push(created);
+  return created;
+}
+
+/**
+ * Clear placed pin coordinates & FreeSurfer ROIs when switching operative hemisphere mid-case,
+ * while preserving all logged stimulation trials and biopsy specimen metadata rows (unpinned).
+ */
+export function clearPinsForHemisphereSwitch(state) {
+  const clearedTags = Array.isArray(state.mapPins) ? state.mapPins.length : 0;
+  state.mapPins = [];
+  let clearedBiopsies = 0;
+  if (Array.isArray(state.biopsies)) {
+    for (const b of state.biopsies) {
+      if (typeof b.x === 'number' || typeof b.y === 'number' || b.fsParcel) {
+        clearedBiopsies += 1;
+        delete b.x;
+        delete b.y;
+        delete b.surface;
+        delete b.fsParcel;
+        delete b.fsParcelName;
+      }
+    }
+  }
+  return { clearedTags, clearedBiopsies };
+}
+
+export function getMedialPinCount(state) {
+  const tagMed = (state.mapPins || []).filter((p) => p.surface === 'medial').length;
+  const bioMed = (state.biopsies || []).filter((b) => typeof b.x === 'number' && b.surface === 'medial').length;
+  return tagMed + bioMed;
+}
+
+export function resolvePinByTag(state, tag) {
+  if (!tag || !Array.isArray(state?.mapPins)) return null;
+  const norm = String(tag).trim().toUpperCase();
+  return state.mapPins.find((p) => String(p.tag).trim().toUpperCase() === norm) || null;
 }
 
 /**
@@ -101,6 +266,60 @@ function mirrorX(x, hemisphere) {
   return hemisphere === 'right' ? 640 - x : x;
 }
 
+function renderPinsLayer(state, tagStats, { surface = 'lateral', printMode = false } = {}) {
+  const strokeCol = printMode ? '#0f172a' : '#ffffff';
+
+  const tagPinsSvg = (state.mapPins || [])
+    .filter((pin) => (pin.surface || 'lateral') === surface)
+    .map((pin) => {
+      const stat = tagStats[String(pin.tag).trim().toUpperCase()];
+      const fill = stat ? stat.color : '#64748b';
+      const confirmed = stat && stat.confirmedEloquent;
+      const isSubcortical = pin.depth === 'subcortical' || (stat && stat.depth === 'subcortical');
+      const ratioText = stat ? `${stat.positives}/${stat.total}` : '0/0';
+      const roiTip = pin.fsParcel ? ` (${pin.fsParcel})` : '';
+
+      return `
+        <g class="map-pin-node" data-pin-type="tag" data-pin-id="${escapeXml(pin.id)}" style="cursor:pointer">
+          <title>Tag ${escapeXml(pin.tag)}${escapeXml(roiTip)} — ${ratioText}</title>
+          ${confirmed ? `<circle cx="${pin.x}" cy="${pin.y}" r="22" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="4 3"/>` : ''}
+          ${isSubcortical
+            ? `<rect x="${pin.x - 14}" y="${pin.y - 14}" width="28" height="28" rx="6" fill="${fill}" stroke="${strokeCol}" stroke-width="2.5"/>`
+            : `<circle cx="${pin.x}" cy="${pin.y}" r="15" fill="${fill}" stroke="${strokeCol}" stroke-width="2.5"/>`
+          }
+          <text x="${pin.x}" y="${pin.y + 4.5}" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(pin.tag)}</text>
+          <text x="${pin.x}" y="${pin.y + 27}" text-anchor="middle" fill="${printMode ? '#0f172a' : '#e2e8f0'}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${ratioText}${confirmed ? ' ★' : ''}</text>
+        </g>`;
+    }).join('');
+
+  const biopsyPinsSvg = (state.biopsies || [])
+    .filter((b) => typeof b.x === 'number' && typeof b.y === 'number' && (b.surface || 'lateral') === surface)
+    .map((b) => {
+      const zone = BIOPSY_ZONES[b.zone] || BIOPSY_ZONES.enhancing_core;
+      const roiTip = b.fsParcel ? ` (${b.fsParcel})` : '';
+      return `
+        <g class="map-pin-node" data-pin-type="biopsy" data-pin-id="${escapeXml(b.id)}" style="cursor:pointer">
+          <title>${escapeXml(b.vialId)} — ${escapeXml(zone.label)}${escapeXml(roiTip)}</title>
+          <polygon points="${b.x},${b.y - 15} ${b.x + 15},${b.y} ${b.x},${b.y + 15} ${b.x - 15},${b.y}" fill="${zone.color}" stroke="${strokeCol}" stroke-width="2.5"/>
+          <text x="${b.x}" y="${b.y + 3.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(b.vialId.replace(/^BIO-?/i, 'V'))}</text>
+          <text x="${b.x}" y="${b.y - 19}" text-anchor="middle" fill="${zone.color}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${escapeXml(b.vialId)}</text>
+        </g>`;
+    }).join('');
+
+  return `${tagPinsSvg}${biopsyPinsSvg}`;
+}
+
+function renderLegendMarkup({ subLabelColor, labelColor }) {
+  return `
+    <g transform="translate(38, 396)" font-family="system-ui, sans-serif" font-size="10.5" fill="${subLabelColor}">
+      <circle cx="6" cy="-4" r="5" fill="#ef4444"/><text x="16" y="0">Eloquent (+)</text>
+      <circle cx="96" cy="-4" r="5" fill="#22c55e"/><text x="106" y="0">Cleared (-)</text>
+      <rect x="176" y="-9" width="10" height="10" rx="2" fill="#f59e0b"/><text x="191" y="0">Subcortical Tag</text>
+      <polygon points="295,-10 301,-4 295,2 289,-4" fill="#9333ea"/><text x="307" y="0">Biopsy Vial</text>
+      <text x="392" y="0" fill="${labelColor}" font-weight="700">★ = Confirmed (≥2/3)</text>
+    </g>`;
+}
+
 export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
   const hemisphere = state.caseInfo.hemisphere === 'right' ? 'right' : 'left';
   const tagStats = summarizeTagStats(state.trials || []);
@@ -117,7 +336,7 @@ export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
   const transformGroup = hemisphere === 'right' ? 'transform="translate(640,0) scale(-1,1)"' : '';
   const anteriorLabel = hemisphere === 'right' ? 'POSTERIOR' : 'ANTERIOR';
   const posteriorLabel = hemisphere === 'right' ? 'ANTERIOR' : 'POSTERIOR';
-  const hemiTitle = hemisphere === 'right' ? 'RIGHT HEMISPHERE (LATERAL VIEW)' : 'LEFT HEMISPHERE (LATERAL VIEW)';
+  const hemiTitle = hemisphere === 'right' ? 'RIGHT HEMISPHERE — SCHEMATIC (LATERAL)' : 'LEFT HEMISPHERE — SCHEMATIC (LATERAL)';
 
   const labelsSvg = ANATOMY_LABELS.map((lbl) => {
     const x = mirrorX(lbl.x, hemisphere);
@@ -128,94 +347,166 @@ export function buildCorticalSvgMarkup(state, { printMode = false } = {}) {
       </g>`;
   }).join('');
 
-  // Render placed cortical/subcortical stimulation pins
-  const tagPinsSvg = (state.mapPins || []).map((pin) => {
-    const stat = tagStats[pin.tag];
-    const fill = stat ? stat.color : '#64748b';
-    const confirmed = stat && stat.confirmedEloquent;
-    const isSubcortical = pin.depth === 'subcortical' || (stat && stat.depth === 'subcortical');
-    const ratioText = stat ? `${stat.positives}/${stat.total}` : '0/0';
-    const strokeCol = printMode ? '#0f172a' : '#ffffff';
+  const pinsMarkup = renderPinsLayer(state, tagStats, { surface: 'lateral', printMode });
 
-    return `
-      <g class="map-pin-node" data-pin-type="tag" data-pin-id="${pin.id}" style="cursor:pointer">
-        ${confirmed ? `<circle cx="${pin.x}" cy="${pin.y}" r="22" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="4 3"/>` : ''}
-        ${isSubcortical
-          ? `<rect x="${pin.x - 14}" y="${pin.y - 14}" width="28" height="28" rx="6" fill="${fill}" stroke="${strokeCol}" stroke-width="2.5"/>`
-          : `<circle cx="${pin.x}" cy="${pin.y}" r="15" fill="${fill}" stroke="${strokeCol}" stroke-width="2.5"/>`
-        }
-        <text x="${pin.x}" y="${pin.y + 4.5}" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(pin.tag)}</text>
-        <text x="${pin.x}" y="${pin.y + 27}" text-anchor="middle" fill="${printMode ? '#0f172a' : '#e2e8f0'}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${ratioText}${confirmed ? ' ★' : ''}</text>
-      </g>`;
-  }).join('');
-
-  // Render placed spatial biopsy specimen pins (diamond markers)
-  const biopsyPinsSvg = (state.biopsies || []).filter((b) => typeof b.x === 'number' && typeof b.y === 'number').map((b) => {
-    const zone = BIOPSY_ZONES[b.zone] || BIOPSY_ZONES.enhancing_core;
-    const strokeCol = printMode ? '#0f172a' : '#ffffff';
-    return `
-      <g class="map-pin-node" data-pin-type="biopsy" data-pin-id="${b.id}" style="cursor:pointer">
-        <polygon points="${b.x},${b.y - 15} ${b.x + 15},${b.y} ${b.x},${b.y + 15} ${b.x - 15},${b.y}" fill="${zone.color}" stroke="${strokeCol}" stroke-width="2.5"/>
-        <text x="${b.x}" y="${b.y + 3.5}" text-anchor="middle" fill="#ffffff" font-size="9.5" font-weight="800" font-family="system-ui, sans-serif">${escapeXml(b.vialId.replace(/^BIO-?/i, 'V'))}</text>
-        <text x="${b.x}" y="${b.y - 19}" text-anchor="middle" fill="${zone.color}" font-size="9.5" font-weight="700" font-family="system-ui, sans-serif">${escapeXml(b.vialId)}</text>
-      </g>`;
-  }).join('');
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" id="cortical-svg">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg" id="cortical-svg" data-map-kind="schematic" data-surface="lateral">
     <rect width="640" height="420" rx="14" fill="${bg}"/>
-    <text x="320" y="26" text-anchor="middle" fill="${orientColor}" font-size="13" font-weight="800" letter-spacing="1.2" font-family="system-ui, sans-serif">${hemiTitle}</text>
+    <text x="320" y="26" text-anchor="middle" fill="${orientColor}" font-size="13" font-weight="800" letter-spacing="1.1" font-family="system-ui, sans-serif">${hemiTitle}</text>
     <text x="26" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(-90 26 215)" text-anchor="middle">${anteriorLabel}</text>
     <text x="616" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(90 616 215)" text-anchor="middle">${posteriorLabel}</text>
 
-    <!-- Hemisphere & Sulci (Mirrored automatically for Right Hemisphere) -->
     <g ${transformGroup}>
-      <!-- Cerebellum & Brainstem context -->
       <path d="M405 330c28-8 78-4 102 18 18 16 14 42-12 48-34 8-76-2-94-20z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
       <path d="M368 338c4 22 14 48 24 64h28c-6-18-8-38-6-58z" fill="${printMode ? '#e2e8f0' : '#172033'}" stroke="${sulcusStroke}" stroke-width="2.5"/>
-
-      <!-- Main Cerebral Cortex Silhouette -->
       <path d="M108 264c-38-18-56-68-42-116 14-48 56-84 114-98 62-16 146-18 218-2 72 16 132 52 158 106 24 50 18 110-16 142-32 30-86 38-140 34-36-2-64 16-106 26-44 10-90 4-114-18-16-14-18-32-12-46-24 2-46-10-60-28z"
         fill="${brainFill}" stroke="${brainStroke}" stroke-width="4" stroke-linejoin="round"/>
-
-      <!-- Subtle Eloquent Zone Shading (Broca, Motor/Sensory, Wernicke) -->
       <ellipse cx="176" cy="232" rx="42" ry="26" fill="#ef4444" opacity="${printMode ? '0.09' : '0.13'}"/>
       <path d="M262 64c12 42 22 92 26 154l32-6c-4-62-14-112-26-152z" fill="#38bdf8" opacity="${printMode ? '0.09' : '0.11'}"/>
       <ellipse cx="332" cy="252" rx="64" ry="24" fill="#f59e0b" opacity="${printMode ? '0.09' : '0.12'}"/>
-
-      <!-- Central Sulcus (Rolandic) -->
       <path d="M312 48c-6 46-16 102-36 168" fill="none" stroke="${majorSulcus}" stroke-width="3.5" stroke-linecap="round"/>
-      <!-- Precentral & Postcentral Sulci -->
       <path d="M258 54c-6 44-16 96-32 156" fill="none" stroke="${sulcusStroke}" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>
       <path d="M364 58c-8 42-18 90-36 148" fill="none" stroke="${sulcusStroke}" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/>
-
-      <!-- Sylvian Fissure (Lateral Sulcus) -->
       <path d="M170 264c46-18 128-38 228-54 16-2 30-10 40-22" fill="none" stroke="${majorSulcus}" stroke-width="4" stroke-linecap="round"/>
-      <!-- Frontal Sulci (SFS / IFS) -->
       <path d="M98 142c44-4 92-2 146 6" fill="none" stroke="${sulcusStroke}" stroke-width="2.2" stroke-linecap="round"/>
       <path d="M94 202c44-4 88-2 138 4" fill="none" stroke="${sulcusStroke}" stroke-width="2.2" stroke-linecap="round"/>
-      <!-- Temporal Sulci (STS / ITS) -->
       <path d="M188 300c64-12 138-28 212-46" fill="none" stroke="${sulcusStroke}" stroke-width="2.2" stroke-linecap="round"/>
       <path d="M214 332c58-8 120-20 182-36" fill="none" stroke="${sulcusStroke}" stroke-width="2.2" stroke-linecap="round"/>
-      <!-- Parieto-Occipital Border -->
       <path d="M478 96c-4 48-8 94-20 144" fill="none" stroke="${sulcusStroke}" stroke-width="2.2" stroke-dasharray="6 5" stroke-linecap="round"/>
     </g>
 
     ${labelsSvg}
 
-    <!-- Placed Pins Layer -->
     <g id="pins-layer">
-      ${tagPinsSvg}
-      ${biopsyPinsSvg}
+      ${pinsMarkup}
     </g>
 
-    <!-- Bottom Legend -->
-    <g transform="translate(38, 396)" font-family="system-ui, sans-serif" font-size="10.5" fill="${subLabelColor}">
-      <circle cx="6" cy="-4" r="5" fill="#ef4444"/><text x="16" y="0">Eloquent (+)</text>
-      <circle cx="96" cy="-4" r="5" fill="#22c55e"/><text x="106" y="0">Cleared (-)</text>
-      <rect x="176" y="-9" width="10" height="10" rx="2" fill="#f59e0b"/><text x="191" y="0">Subcortical Tag</text>
-      <polygon points="295,-10 301,-4 295,2 289,-4" fill="#9333ea"/><text x="307" y="0">Biopsy Vial</text>
-      <text x="392" y="0" fill="${labelColor}" font-weight="700">★ = Confirmed (≥2/3)</text>
-    </g>
+    ${renderLegendMarkup({ subLabelColor, labelColor })}
+  </svg>`;
+}
+
+/**
+ * Render an interactive FreeSurfer Desikan-Killiany (aparc) cortical parcellation SVG
+ * for either the Lateral or Medial surface of the operative hemisphere.
+ */
+export function buildFreeSurferSvgMarkup(
+  state,
+  { surface = 'lateral', printMode = false, showLabels = true, activeParcelId = null } = {}
+) {
+  const hemisphere = state.caseInfo.hemisphere === 'right' ? 'right' : 'left';
+  const normSurface = surface === 'medial' ? 'medial' : 'lateral';
+  const surf = getFreeSurferSurface(hemisphere, normSurface);
+  const tagStats = summarizeTagStats(state.trials || []);
+
+  const bg = printMode ? '#ffffff' : '#0f172a';
+  const outlineFill = printMode ? '#f1f5f9' : '#162033';
+  const outlineStroke = printMode ? '#1e293b' : '#64748b';
+  const parcelStroke = printMode ? '#334155' : '#94a3b8';
+  const labelColor = printMode ? '#0f172a' : '#e2e8f0';
+  const subLabelColor = printMode ? '#475569' : '#94a3b8';
+  const orientColor = printMode ? '#0f172a' : '#38bdf8';
+  const palette = printMode ? LOBE_COLORS_PRINT : LOBE_COLORS_DARK;
+
+  const parcelsSvg = surf.parcels.map((p) => {
+    const meta = getFreeSurferParcelMeta(p.id) || { name: p.id, shortLabel: p.id, lobe: 'frontal', eloquentHint: '' };
+    const fill = palette[meta.lobe] || palette.frontal;
+    const isActive = activeParcelId && (activeParcelId === p.id || activeParcelId === p.fsLabel);
+    return `
+      <path class="fs-parcel${isActive ? ' is-active' : ''}"
+        d="${p.path}"
+        fill="${fill}"
+        stroke="${isActive ? '#38bdf8' : parcelStroke}"
+        stroke-width="${isActive ? '2.8' : '1.4'}"
+        stroke-linejoin="round"
+        data-fs-parcel="${escapeXml(p.id)}"
+        data-fs-label="${escapeXml(p.fsLabel)}"
+        data-fs-surface="${normSurface}">
+        <title>${escapeXml(p.fsLabel)} — ${escapeXml(meta.name)}${meta.eloquentHint ? ` (${escapeXml(meta.eloquentHint)})` : ''}</title>
+      </path>`;
+  }).join('');
+
+  const parcelLabelsSvg = showLabels
+    ? surf.parcels
+        .filter((p) => p.area >= 420)
+        .map((p) => {
+          const meta = getFreeSurferParcelMeta(p.id);
+          const lbl = (normSurface === 'medial' && meta?.medialShortLabel)
+            ? meta.medialShortLabel
+            : (meta?.shortLabel || p.id);
+          const fontSize = p.area < 1200 ? '8.5' : '10';
+          return `<text x="${p.centroid.x}" y="${p.centroid.y + 3}" text-anchor="middle" pointer-events="none" fill="${labelColor}" font-size="${fontSize}" font-weight="700" font-family="system-ui, sans-serif" opacity="0.9">${escapeXml(lbl)}</text>`;
+        })
+        .join('')
+    : '';
+
+  const pinsMarkup = renderPinsLayer(state, tagStats, { surface: normSurface, printMode });
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420" width="100%" height="100%" class="interactive-brain-svg" id="freesurfer-svg-${normSurface}" data-map-kind="freesurfer" data-surface="${normSurface}">
+    <rect width="640" height="420" rx="14" fill="${bg}"/>
+    <text x="320" y="26" text-anchor="middle" fill="${orientColor}" font-size="13" font-weight="800" letter-spacing="1.0" font-family="system-ui, sans-serif">${escapeXml(surf.title)}</text>
+    <text x="26" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(-90 26 215)" text-anchor="middle">${escapeXml(surf.leftMarginLabel)}</text>
+    <text x="616" y="215" fill="${subLabelColor}" font-size="10.5" font-weight="700" letter-spacing="1" font-family="system-ui, sans-serif" transform="rotate(90 616 215)" text-anchor="middle">${escapeXml(surf.rightMarginLabel)}</text>
+
+    <path d="${surf.outlinePath}" fill="${outlineFill}" stroke="${outlineStroke}" stroke-width="2.5" stroke-linejoin="round" pointer-events="none"/>
+    <g class="fs-parcels-layer">${parcelsSvg}</g>
+    <g class="fs-labels-layer" pointer-events="none">${parcelLabelsSvg}</g>
+    <g class="pins-layer">${pinsMarkup}</g>
+
+    ${renderLegendMarkup({ subLabelColor, labelColor })}
+  </svg>`;
+}
+
+function stripOuterSvg(svgMarkup) {
+  return svgMarkup
+    .replace(/^<svg\b[^>]*>/i, '')
+    .replace(/<\/svg>\s*$/i, '');
+}
+
+/**
+ * Build a standalone composite SVG matching the active map view (1-, 2-, or 3-panel)
+ * for clean single-file SVG downloads.
+ */
+export function buildCompositeMapSvgMarkup(
+  state,
+  { mapView = 'freesurfer', fsSurface = 'both', printMode = true, showLabels = true } = {}
+) {
+  if (mapView === 'schematic') {
+    return buildCorticalSvgMarkup(state, { printMode });
+  }
+
+  if (mapView === 'freesurfer') {
+    if (fsSurface === 'lateral' || fsSurface === 'medial') {
+      return buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode, showLabels });
+    }
+    const latInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode, showLabels }));
+    const medInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode, showLabels }));
+    const bg = printMode ? '#ffffff' : '#0b111b';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 420" width="1300" height="420">
+      <rect width="1300" height="420" fill="${bg}"/>
+      <svg x="0" y="0" width="640" height="420" viewBox="0 0 640 420">${latInner}</svg>
+      <svg x="660" y="0" width="640" height="420" viewBox="0 0 640 420">${medInner}</svg>
+    </svg>`;
+  }
+
+  // mapView === 'both' (Schematic + FreeSurfer)
+  const bg = printMode ? '#ffffff' : '#0b111b';
+  const schemInner = stripOuterSvg(buildCorticalSvgMarkup(state, { printMode }));
+
+  if (fsSurface === 'lateral' || fsSurface === 'medial') {
+    const fsInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: fsSurface, printMode, showLabels }));
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 420" width="1300" height="420">
+      <rect width="1300" height="420" fill="${bg}"/>
+      <svg x="0" y="0" width="640" height="420" viewBox="0 0 640 420">${schemInner}</svg>
+      <svg x="660" y="0" width="640" height="420" viewBox="0 0 640 420">${fsInner}</svg>
+    </svg>`;
+  }
+
+  const fsLatInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'lateral', printMode, showLabels }));
+  const fsMedInner = stripOuterSvg(buildFreeSurferSvgMarkup(state, { surface: 'medial', printMode, showLabels }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 860" width="1300" height="860">
+    <rect width="1300" height="860" fill="${bg}"/>
+    <svg x="0" y="0" width="640" height="420" viewBox="0 0 640 420">${schemInner}</svg>
+    <svg x="660" y="0" width="640" height="420" viewBox="0 0 640 420">${fsLatInner}</svg>
+    <svg x="330" y="440" width="640" height="420" viewBox="0 0 640 420">${fsMedInner}</svg>
   </svg>`;
 }
 
@@ -233,7 +524,7 @@ export function clientToSvgCoords(svgEl, clientX, clientY) {
 }
 
 function escapeXml(str) {
-  return String(str)
+  return String(str ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

@@ -8,6 +8,16 @@ import {
   formatFreeSurferLabel,
   getFreeSurferParcelMeta
 } from '../js/freesurfer-dk-atlas.js';
+import {
+  buildCorticalSvgMarkup,
+  buildFreeSurferSvgMarkup,
+  buildCompositeMapSvgMarkup,
+  normalizeLoadedState,
+  upsertTagPin,
+  clearPinsForHemisphereSwitch,
+  getMedialPinCount,
+  resolvePinByTag
+} from '../js/brain-map.js';
 
 test('matched objects and actions carry verified standardAsset metadata', () => {
   const mmIds = ['bicycle', 'bucket', 'cup', 'fish', 'hat', 'key', 'knife', 'sun', 'tree', 'umbrella'];
@@ -134,4 +144,97 @@ test('FreeSurfer lateral & medial anterior/posterior orientation matches anatomi
   }
   assert.equal(formatFreeSurferLabel('right', 'parsopercularis'), 'rh-parsopercularis');
   assert.equal(formatFreeSurferLabel('left', 'paracentral'), 'lh-paracentral');
+});
+
+test('normalizeLoadedState migrates v2.0 cases with legacy pins to schematic and fresh cases to freesurfer', () => {
+  const def = {
+    caseInfo: { caseId: 'OR-1', hemisphere: 'left' },
+    settings: { stimulusArtwork: 'standardized', mapView: 'freesurfer', fsSurface: 'both', fsShowLabels: true },
+    excludedStimuli: [], customLabels: {}, mapPins: [], biopsies: [], trials: [], seizures: []
+  };
+  const legacyWithPins = normalizeLoadedState(def, {
+    caseInfo: { caseId: 'OLD-1', hemisphere: 'left' },
+    settings: { literacyFree: true },
+    mapPins: [{ id: 'p1', tag: '1', depth: 'cortical', x: 180, y: 230 }],
+    biopsies: [{ id: 'b1', vialId: 'BIO-01', x: 200, y: 210 }],
+    trials: []
+  });
+  assert.equal(legacyWithPins.settings.mapView, 'schematic');
+  assert.equal(legacyWithPins.settings.stimulusArtwork, 'standardized');
+  assert.equal(legacyWithPins.settings.fsSurface, 'both');
+  assert.equal(legacyWithPins.mapPins[0].surface, 'lateral');
+  assert.equal(legacyWithPins.biopsies[0].surface, 'lateral');
+
+  const freshLoaded = normalizeLoadedState(def, {
+    caseInfo: { caseId: 'NEW-1', hemisphere: 'left' },
+    settings: { literacyFree: true },
+    mapPins: [], biopsies: [], trials: []
+  });
+  assert.equal(freshLoaded.settings.mapView, 'freesurfer');
+  assert.equal(freshLoaded.settings.fsSurface, 'both');
+});
+
+test('upsertTagPin keeps single tag location across surfaces and isolates lateral vs medial SVG pins', () => {
+  const st = {
+    caseInfo: { hemisphere: 'left' },
+    trials: [], mapPins: [], biopsies: []
+  };
+  upsertTagPin(st, { tag: '1', depth: 'cortical', surface: 'lateral', x: 180, y: 230, fsParcel: 'lh-parsopercularis', fsParcelName: 'Pars Opercularis (IFG / BA44)' });
+  assert.equal(getMedialPinCount(st), 0);
+
+  upsertTagPin(st, { tag: '1', depth: 'cortical', surface: 'medial', x: 320, y: 120, fsParcel: 'lh-superiorfrontal', fsParcelName: 'Superior Frontal Gyrus (SFG / SMA)' });
+  assert.equal(st.mapPins.length, 1);
+  assert.equal(getMedialPinCount(st), 1);
+  assert.equal(resolvePinByTag(st, '1').fsParcel, 'lh-superiorfrontal');
+
+  const latSvg = buildCorticalSvgMarkup(st);
+  const medSvg = buildFreeSurferSvgMarkup(st, { surface: 'medial' });
+  assert.ok(!latSvg.includes('data-pin-type="tag"'), 'medial pin hidden on lateral schematic');
+  assert.ok(medSvg.includes('data-pin-type="tag"'), 'medial pin visible on medial FreeSurfer SVG');
+  assert.ok(medSvg.includes('data-fs-parcel="paracentral"'));
+
+  // Moving Tag 1 on Schematic clears stale FreeSurfer ROI
+  upsertTagPin(st, { tag: '1', depth: 'cortical', surface: 'lateral', x: 190, y: 225 });
+  assert.equal(resolvePinByTag(st, '1').fsParcel, null);
+  assert.equal(resolvePinByTag(st, '1').fsParcelName, null);
+  assert.equal(getMedialPinCount(st), 0);
+});
+
+test('clearPinsForHemisphereSwitch removes placed coordinates while preserving trials and biopsy rows', () => {
+  const st = {
+    caseInfo: { hemisphere: 'left' },
+    trials: [{ id: 'tr-1', tag: '1', outcome: 'anomia' }],
+    mapPins: [{ id: 'p1', tag: '1', surface: 'lateral', x: 180, y: 230, fsParcel: 'lh-parsopercularis', fsParcelName: 'Pars Opercularis' }],
+    biopsies: [{ id: 'b1', vialId: 'BIO-01', zone: 'enhancing_core', surface: 'lateral', x: 200, y: 210, fsParcel: 'lh-superiortemporal', fsParcelName: 'STG' }]
+  };
+  const res = clearPinsForHemisphereSwitch(st);
+  assert.equal(res.clearedTags, 1);
+  assert.equal(res.clearedBiopsies, 1);
+  assert.equal(st.mapPins.length, 0);
+  assert.equal(st.trials.length, 1);
+  assert.equal(st.biopsies.length, 1);
+  assert.equal(st.biopsies[0].x, undefined);
+  assert.equal(st.biopsies[0].surface, undefined);
+  assert.equal(st.biopsies[0].fsParcel, undefined);
+  assert.equal(st.biopsies[0].fsParcelName, undefined);
+});
+
+test('FreeSurfer & composite SVG builders escape XML special chars and honor 1/2/3-panel dimensions', () => {
+  const st = {
+    caseInfo: { hemisphere: 'right' },
+    trials: [],
+    mapPins: [{ id: 'p1', tag: '<A&1>', depth: 'cortical', surface: 'lateral', x: 420, y: 200, fsParcel: 'rh-parsopercularis' }],
+    biopsies: []
+  };
+  const fsSvg = buildFreeSurferSvgMarkup(st, { surface: 'lateral', printMode: true });
+  assert.ok(fsSvg.includes('&lt;A&amp;1&gt;'));
+  assert.ok(fsSvg.includes('data-fs-label="rh-parsopercularis"'));
+  assert.ok(!fsSvg.includes('<A&1>'));
+
+  const comp1 = buildCompositeMapSvgMarkup(st, { mapView: 'schematic', fsSurface: 'both', printMode: true });
+  assert.ok(comp1.includes('viewBox="0 0 640 420"'));
+  const comp2 = buildCompositeMapSvgMarkup(st, { mapView: 'freesurfer', fsSurface: 'both', printMode: true });
+  assert.ok(comp2.includes('viewBox="0 0 1300 420"'));
+  const comp3 = buildCompositeMapSvgMarkup(st, { mapView: 'both', fsSurface: 'both', printMode: true });
+  assert.ok(comp3.includes('viewBox="0 0 1300 860"'));
 });
