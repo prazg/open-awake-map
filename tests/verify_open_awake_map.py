@@ -152,10 +152,55 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/references.js", "js/stimuli.js", "LICENSE", "README.md",
+        "js/export.js", "js/references.js", "js/stimuli.js", "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
     ]
     missing = [p for p in required if not (ROOT / p).is_file()]
     check(not missing, f"All {len(required)} required PWA & JS files present", f"Missing files: {missing}")
+
+    licenses_path = ROOT / "THIRD_PARTY_LICENSES.md"
+    licenses_text = licenses_path.read_text(encoding="utf-8") if licenses_path.is_file() else ""
+    check(
+        all(tok in licenses_text for tok in ("BSD 3-Clause", "CC BY 4.0", "MIT")),
+        "THIRD_PARTY_LICENSES.md documents BSD 3-Clause, CC BY 4.0, and MIT notices",
+        "THIRD_PARTY_LICENSES.md missing or incomplete license notices",
+    )
+
+    multimap_ids = [
+        "bicycle", "bucket", "cup", "fish", "hat", "key", "knife", "sun", "tree", "umbrella",
+        "act_drink", "act_eat", "act_cut",
+    ]
+    multipic_ids = [
+        "pot", "maize", "goat", "chicken", "bus", "broom", "spoon", "shoe", "drum", "book",
+    ]
+    expected_stim_pngs = (
+        [f"assets/stimuli/multimap/{i}.png" for i in multimap_ids]
+        + [f"assets/stimuli/multipic/{i}.png" for i in multipic_ids]
+    )
+    missing_stim = [p for p in expected_stim_pngs if not (ROOT / p).is_file()]
+    check(
+        not missing_stim,
+        f"All {len(expected_stim_pngs)} required verified MULTIMAP & MultiPic PNGs present",
+        f"Missing standardized stimulus PNGs: {missing_stim}",
+    )
+
+    stim_root = ROOT / "assets" / "stimuli"
+    all_stim_files = sorted(stim_root.rglob("*")) if stim_root.exists() else []
+    stim_files_only = [f for f in all_stim_files if f.is_file()]
+    bad_pngs = []
+    oversized_pngs = []
+    total_stim_bytes = 0
+    for f in stim_files_only:
+        sz = f.stat().st_size
+        total_stim_bytes += sz
+        if f.suffix.lower() != ".png" or f.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
+            bad_pngs.append(f.relative_to(ROOT).as_posix())
+        if sz > 100 * 1024:
+            oversized_pngs.append(f"{f.relative_to(ROOT).as_posix()} ({sz // 1024} KB)")
+    check(
+        bool(stim_files_only) and not bad_pngs and not oversized_pngs and total_stim_bytes <= 1536 * 1024,
+        f"All {len(stim_files_only)} stimulus files are valid PNGs <=100KB (total {total_stim_bytes // 1024} KB <= 1536 KB)",
+        f"Stimulus asset integrity failure: bad={bad_pngs}, oversized={oversized_pngs}, total_bytes={total_stim_bytes}",
+    )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     css = (ROOT / "styles.css").read_text(encoding="utf-8")
