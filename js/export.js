@@ -40,12 +40,16 @@ function csvCell(val) {
   return str;
 }
 
-export function exportCaseJson(state) {
-  const payload = {
+export function buildCaseJsonPayload(state) {
+  return {
+    ...state,
     schema: 'OpenAwakeMap/2.1',
-    exportedAt: new Date().toISOString(),
-    ...state
+    exportedAt: new Date().toISOString()
   };
+}
+
+export function exportCaseJson(state) {
+  const payload = buildCaseJsonPayload(state);
   const name = `OpenAwakeMap_${safeSlug(state.caseInfo.caseId)}.json`;
   triggerDownload(name, JSON.stringify(payload, null, 2), 'application/json');
 }
@@ -272,7 +276,7 @@ export function renderPrintableReportHtml(state) {
             <td>${t.maxCurrent.toFixed(1)} mA</td>
             <td>${t.positives} / ${t.total}</td>
             <td>${t.confirmedEloquent ? '<span class="badge-eloquent">CONFIRMED ELOQUENT</span>' : (t.positives > 0 ? 'Borderline (1/+)' : 'Cleared (-)')}</td>
-            <td>${escapeHtml(deficitDesc)}${t.languagesAffected.length ? ` [${t.languagesAffected.join(', ').toUpperCase()}]` : ''}</td>
+            <td>${escapeHtml(deficitDesc)}${t.languagesAffected.length ? ` [${escapeHtml(t.languagesAffected.join(', ').toUpperCase())}]` : ''}</td>
           </tr>`;
       }).join('')
     : '<tr><td colspan="7" class="empty-cell">No cortical stimulation trials logged yet.</td></tr>';
@@ -299,7 +303,7 @@ export function renderPrintableReportHtml(state) {
   const seizureBlock = seizures.length
     ? `<div class="report-alert">
          <strong>Intraoperative Seizure / Afterdischarge Events (${seizures.length}):</strong>
-         ${seizures.map((s) => `Tag ${escapeHtml(s.tag || '?')} at ${s.currentMa} mA (Duration: ${s.durationSec}s, ${new Date(s.timestamp).toLocaleTimeString()})`).join(' • ')}
+         ${seizures.map((s) => `Tag ${escapeHtml(s.tag || '?')} at ${escapeHtml(s.currentMa)} mA (Duration: ${escapeHtml(s.durationSec)}s, ${escapeHtml(new Date(s.timestamp).toLocaleTimeString())})`).join(' • ')}
        </div>`
     : '';
 
@@ -322,7 +326,7 @@ export function renderPrintableReportHtml(state) {
         <div><strong>Languages Tested:</strong> ${escapeHtml(l1.name)}${l2 ? ` + ${escapeHtml(l2.name)} (Bilingual)` : ' (Monolingual)'}</div>
         <div><strong>Stimulator:</strong> 60 Hz Bipolar Penfield (Max ${Math.max(0, ...(state.trials || []).map((t) => Number(t.currentMa) || 0)).toFixed(1)} mA)</div>
         <div><strong>Baseline Excluded Items:</strong> ${(state.excludedStimuli || []).length}</div>
-        <div><strong>Confirmed Eloquent Tags (≥2/3):</strong> ${confirmedTags.length ? confirmedTags.map((t) => t.tag).join(', ') : 'None'}</div>
+        <div><strong>Confirmed Eloquent Tags (≥2/3):</strong> ${confirmedTags.length ? confirmedTags.map((t) => escapeHtml(t.tag)).join(', ') : 'None'}</div>
       </div>
 
       ${seizureBlock}

@@ -311,7 +311,9 @@ function initSetupControls() {
     }
 
     state.caseInfo.hemisphere = nextHemi;
+    runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
+    updateRoiInspector(null);
     saveState();
     renderCorticalMap();
     renderBiopsyList();
@@ -393,6 +395,9 @@ function initSetupControls() {
     }
     stopStimulation(false);
     state = createDefaultState();
+    runtime.pendingBiopsyCoords = null;
+    runtime.inspectedParcelId = null;
+    updateRoiInspector(null);
     saveState();
     syncSetupInputsFromState();
     rebuildActiveDeck(false);
@@ -402,6 +407,7 @@ function initSetupControls() {
     renderRecentTrials();
     renderCorticalMap();
     renderBiopsyList();
+    renderProtocolAdvisor();
     showToast('New de-identified case initialized.');
   });
 }
@@ -1219,8 +1225,18 @@ function renderCorticalMap() {
     const mapKind = svgEl.dataset.mapKind || 'schematic';
     const surface = svgEl.dataset.surface === 'medial' ? 'medial' : 'lateral';
 
+    const findParcelUnderPointer = (ev) => {
+      const direct = ev.target.closest?.('.fs-parcel');
+      if (direct) return direct;
+      if (mapKind === 'freesurfer' && typeof document.elementsFromPoint === 'function') {
+        return document.elementsFromPoint(ev.clientX, ev.clientY)
+          .find((el) => el.classList?.contains('fs-parcel') && svgEl.contains(el)) || null;
+      }
+      return null;
+    };
+
     svgEl.addEventListener('mouseover', (e) => {
-      const parcelEl = e.target.closest?.('.fs-parcel');
+      const parcelEl = findParcelUnderPointer(e);
       if (parcelEl) {
         updateRoiInspector(parcelEl.dataset.fsParcel, parcelEl.dataset.fsLabel, parcelEl.dataset.fsSurface || surface);
       }
@@ -1228,7 +1244,7 @@ function renderCorticalMap() {
 
     svgEl.addEventListener('click', (e) => {
       const pinNode = e.target.closest?.('.map-pin-node');
-      const parcelEl = e.target.closest?.('.fs-parcel');
+      const parcelEl = findParcelUnderPointer(e);
 
       if (runtime.mapMode === 'inspect') {
         if (parcelEl) {
@@ -1293,7 +1309,6 @@ function renderCorticalMap() {
           : `Placed Tag ${runtime.activeTag} on cortical map (${surface}).`);
       } else if (runtime.mapMode === 'biopsy') {
         const coordsObj = { x, y, surface, fsParcel, fsParcelName };
-        runtime.pendingBiopsyCoords = coordsObj;
         const vialId = document.getElementById('bio-vial-id').value.trim() || nextVialId();
         const existing = state.biopsies.find((b) => b.vialId === vialId);
         if (existing) {
@@ -1302,6 +1317,7 @@ function renderCorticalMap() {
           existing.surface = surface;
           existing.fsParcel = fsParcel;
           existing.fsParcelName = fsParcelName;
+          runtime.pendingBiopsyCoords = null;
           saveState();
           renderCorticalMap();
           renderBiopsyList();
@@ -1651,12 +1667,19 @@ function bindGlobalEvents() {
           throw new Error('Invalid OpenAwakeMap JSON format');
         }
         state = normalizeLoadedState(createDefaultState(), imported);
+        runtime.pendingBiopsyCoords = null;
+        runtime.inspectedParcelId = null;
+        updateRoiInspector(null);
         saveState();
         syncSetupInputsFromState();
         rebuildActiveDeck(false);
         renderBaselineGrid();
+        renderPatientStage();
+        renderTagControls();
+        renderRecentTrials();
         renderCorticalMap();
         renderBiopsyList();
+        renderProtocolAdvisor();
         renderReportPreview();
         showToast(`Loaded case ${state.caseInfo.caseId} (${state.trials.length} trials).`);
       } catch (err) {

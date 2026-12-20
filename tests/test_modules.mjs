@@ -19,6 +19,7 @@ import {
   resolvePinByTag
 } from '../js/brain-map.js';
 import {
+  buildCaseJsonPayload,
   buildTrialsCsvContent,
   buildBiopsiesCsvContent,
   renderPrintableReportHtml
@@ -286,4 +287,54 @@ test('CSV and printable report append FreeSurfer ROI and surface while preservin
   assert.ok(reportHtml.includes('lh-paracentral'));
   assert.ok(reportHtml.includes('data-fs-parcel="paracentral"'));
   assert.ok(reportHtml.includes('report-map-box multi-panel'));
+});
+
+test('renderPrintableReportHtml escapes special characters in confirmed eloquent tags and seizure events', () => {
+  const st = {
+    caseInfo: { caseId: 'OR-XSS', hemisphere: 'left', region: 'Frontal', adjunct: 'ioUS', l1: 'en', l2: 'none' },
+    settings: { mapView: 'schematic', fsSurface: 'both', fsShowLabels: true },
+    excludedStimuli: [],
+    trials: [
+      { id: 't1', timestamp: '2026-12-20T10:00:00Z', tag: '<A&1>', depth: 'cortical', currentMa: 3.0, durationSec: 2.0, taskMode: 'naming', languageCode: 'en', stimulusId: 'key', stimulusLabel: 'Key', outcome: 'speech_arrest' },
+      { id: 't2', timestamp: '2026-12-20T10:01:00Z', tag: '<A&1>', depth: 'cortical', currentMa: 3.0, durationSec: 2.5, taskMode: 'naming', languageCode: 'en', stimulusId: 'cup', stimulusLabel: 'Cup', outcome: 'speech_arrest' }
+    ],
+    mapPins: [],
+    biopsies: [],
+    seizures: [{ id: 'sz-1', timestamp: '2026-12-20T10:02:00Z', tag: '<A&1>', currentMa: '3<b>', durationSec: '12<i>' }]
+  };
+  const html = renderPrintableReportHtml(st);
+  assert.ok(!html.includes('<A&1>'), 'raw unescaped custom tag must not appear in report HTML');
+  assert.ok(html.includes('&lt;A&amp;1&gt;'), 'escaped confirmed tag appears in report HTML');
+  assert.ok(!html.includes('3<b>'), 'seizure currentMa must be escaped');
+  assert.ok(!html.includes('12<i>'), 'seizure durationSec must be escaped');
+});
+
+test('v2.0 JSON import strips stale schema/exportedAt, drops non-finite coords, and re-exports as OpenAwakeMap/2.1', () => {
+  const def = {
+    caseInfo: { caseId: 'OR-DEF', hemisphere: 'left' },
+    settings: { stimulusArtwork: 'standardized', mapView: 'freesurfer', fsSurface: 'both', fsShowLabels: true },
+    excludedStimuli: [], customLabels: {}, trials: [], mapPins: [], biopsies: [], seizures: []
+  };
+  const migrated = normalizeLoadedState(def, {
+    schema: 'OpenAwakeMap/2.0',
+    exportedAt: '2025-01-01T00:00:00.000Z',
+    caseInfo: { caseId: 'OLD-20', hemisphere: 'left' },
+    trials: [],
+    mapPins: [
+      { id: 'p-ok', tag: '1', depth: 'cortical', x: 180, y: 220 },
+      { id: 'p-bad', tag: '2', depth: 'cortical', x: '10" onload="alert(1)', y: 200 }
+    ],
+    biopsies: [
+      { id: 'b-bad', vialId: 'BIO-01', zone: 'enhancing_core', x: 'NaN', y: 120 }
+    ]
+  });
+  assert.equal(migrated.schema, undefined);
+  assert.equal(migrated.exportedAt, undefined);
+  assert.equal(migrated.mapPins.length, 1, 'non-finite mapPin filtered out');
+  assert.equal(migrated.mapPins[0].id, 'p-ok');
+  assert.equal(migrated.biopsies[0].x, undefined, 'non-finite biopsy coords stripped');
+
+  const payload = buildCaseJsonPayload(migrated);
+  assert.equal(payload.schema, 'OpenAwakeMap/2.1');
+  assert.notEqual(payload.exportedAt, '2025-01-01T00:00:00.000Z');
 });

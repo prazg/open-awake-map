@@ -110,33 +110,41 @@ export function summarizeTagStats(trials) {
  */
 export function normalizeLoadedState(defaultState, parsed) {
   const src = parsed && typeof parsed === 'object' ? parsed : {};
+  const { schema: _legacySchema, exportedAt: _legacyExportedAt, ...restSrc } = src;
   const rawSettings = src.settings && typeof src.settings === 'object' ? src.settings : {};
 
   const mapPins = Array.isArray(src.mapPins)
-    ? src.mapPins.map((p) => ({
-        ...p,
-        surface: p.surface === 'medial' ? 'medial' : 'lateral',
-        fsParcel: p.fsParcel || null,
-        fsParcelName: p.fsParcelName || null
-      }))
+    ? src.mapPins
+        .filter((p) => p && typeof p === 'object' && typeof p.x === 'number' && Number.isFinite(p.x) && typeof p.y === 'number' && Number.isFinite(p.y))
+        .map((p) => ({
+          ...p,
+          surface: p.surface === 'medial' ? 'medial' : 'lateral',
+          fsParcel: p.fsParcel || null,
+          fsParcelName: p.fsParcelName || null
+        }))
     : [];
 
   const biopsies = Array.isArray(src.biopsies)
-    ? src.biopsies.map((b) => {
-        const hasCoords = typeof b.x === 'number' && typeof b.y === 'number';
-        if (!hasCoords) return { ...b };
-        return {
-          ...b,
-          surface: b.surface === 'medial' ? 'medial' : 'lateral',
-          fsParcel: b.fsParcel || null,
-          fsParcelName: b.fsParcelName || null
-        };
-      })
+    ? src.biopsies
+        .filter((b) => b && typeof b === 'object')
+        .map((b) => {
+          const hasCoords = typeof b.x === 'number' && Number.isFinite(b.x) && typeof b.y === 'number' && Number.isFinite(b.y);
+          if (!hasCoords) {
+            const { x: _x, y: _y, surface: _s, fsParcel: _fp, fsParcelName: _fpn, ...cleanBio } = b;
+            return cleanBio;
+          }
+          return {
+            ...b,
+            surface: b.surface === 'medial' ? 'medial' : 'lateral',
+            fsParcel: b.fsParcel || null,
+            fsParcelName: b.fsParcelName || null
+          };
+        })
     : [];
 
   const hasLegacyUnparcellatedPins =
     mapPins.some((p) => !p.fsParcel) ||
-    biopsies.some((b) => typeof b.x === 'number' && !b.fsParcel);
+    biopsies.some((b) => typeof b.x === 'number' && Number.isFinite(b.x) && !b.fsParcel);
 
   const resolvedMapView = ['schematic', 'freesurfer', 'both'].includes(rawSettings.mapView)
     ? rawSettings.mapView
@@ -152,7 +160,7 @@ export function normalizeLoadedState(defaultState, parsed) {
 
   return {
     ...defaultState,
-    ...src,
+    ...restSrc,
     caseInfo: { ...(defaultState.caseInfo || {}), ...(src.caseInfo || {}) },
     settings: {
       ...(defaultState.settings || {}),

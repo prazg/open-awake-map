@@ -229,8 +229,32 @@ def main() -> int:
         "patient.html renders synced stimulusArtwork with zero provenance text leakage",
         "patient.html missing renderStimulusVisual/stimulusArtwork or leaks provenance",
     )
+    check(
+        ".dual-layout img.stim-raster" in patient_html,
+        "patient.html defines responsive .dual-layout img.stim-raster sizing",
+        "patient.html missing responsive .dual-layout img.stim-raster CSS sizing",
+    )
     check(":focus-visible" in css and "prefers-reduced-motion" in css, "CSS includes :focus-visible & prefers-reduced-motion", "Missing :focus-visible or prefers-reduced-motion in styles.css")
     check(".stim-raster" in css and ".stage-dark .stim-raster" in css, "CSS defines .stim-raster and dark-stage matte framing", "Missing .stim-raster styling in styles.css")
+    check(
+        "@media screen and (max-width: 780px)" in css and "break-inside: avoid" in css,
+        "CSS scopes mobile 780px stack to screen media so portrait print stays multi-column",
+        "CSS missing @media screen scoping on 780px breakpoint or break-inside: avoid for print",
+    )
+
+    app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+    check(
+        "elementsFromPoint" in app_js and app_js.count("updateRoiInspector(null)") >= 3 and app_js.count("runtime.pendingBiopsyCoords = null") >= 4,
+        "js/app.js resets pendingBiopsyCoords & ROI inspector across case switches and resolves parcels under pins",
+        "js/app.js missing elementsFromPoint fallback or pendingBiopsyCoords/ROI inspector resets",
+    )
+
+    atlas_js = (ROOT / "js" / "freesurfer-dk-atlas.js").read_text(encoding="utf-8")
+    check(
+        all(tok in atlas_js for tok in ("FS_DK_PARCEL_META", "FS_DK_ATLAS", "lh-parsopercularis", "rh-parsopercularis", "lh-paracentral", "rh-paracentral", '"centroid"', '"aliases"')),
+        "js/freesurfer-dk-atlas.js exports valid LH/RH lateral & medial parcels with centroids and aliases",
+        "js/freesurfer-dk-atlas.js missing required LH/RH parcel structure, centroids, or aliases",
+    )
     check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", html, re.I), "Zero external CDN scripts or fonts in index.html", "External CDN found in index.html")
     check(not re.search(r"https?://(?:fonts\.googleapis|cdn\.|unpkg\.com)", patient_html, re.I), "Zero external CDN scripts or fonts in patient.html", "External CDN found in patient.html")
 
