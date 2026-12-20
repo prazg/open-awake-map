@@ -1088,9 +1088,36 @@ export const SEMANTIC_TRIPLETS = [
   { id: 'sem-10', target: 'knife', correct: 'pot', distractor: 'sun', rationale: 'Kitchen / cooking tools' }
 ];
 
-// Merge 26 standard global languages + standard_global pack membership into STIMULUS_ITEMS
+// Verified open-access standardized drawings (MULTIMAP BSD-3-Clause & MultiPic CC BY 4.0)
+const STANDARD_OBJECT_ASSETS = {
+  bicycle:  { src: './assets/stimuli/multimap/bicycle.png',  source: 'MULTIMAP', itemRef: 'Bicicleta', license: 'BSD-3-Clause', normNote: 'Concreteness 6.55/7 (BCBL)' },
+  bucket:   { src: './assets/stimuli/multimap/bucket.png',   source: 'MULTIMAP', itemRef: 'Cubo',      license: 'BSD-3-Clause', normNote: 'Verified awake noun (BCBL)' },
+  cup:      { src: './assets/stimuli/multimap/cup.png',      source: 'MULTIMAP', itemRef: 'Taza',      license: 'BSD-3-Clause', normNote: 'Concreteness 6.50/7 (BCBL)' },
+  fish:     { src: './assets/stimuli/multimap/fish.png',     source: 'MULTIMAP', itemRef: 'Pescado',   license: 'BSD-3-Clause', normNote: 'Concreteness 6.67/7 (BCBL)' },
+  hat:      { src: './assets/stimuli/multimap/hat.png',      source: 'MULTIMAP', itemRef: 'Sombrero',  license: 'BSD-3-Clause', normNote: 'Concreteness 6.76/7 (BCBL)' },
+  key:      { src: './assets/stimuli/multimap/key.png',      source: 'MULTIMAP', itemRef: 'LLave',     license: 'BSD-3-Clause', normNote: 'Concreteness 6.38/7 (BCBL)' },
+  knife:    { src: './assets/stimuli/multimap/knife.png',    source: 'MULTIMAP', itemRef: 'Cuchillo',  license: 'BSD-3-Clause', normNote: 'Concreteness 6.59/7 (BCBL)' },
+  sun:      { src: './assets/stimuli/multimap/sun.png',      source: 'MULTIMAP', itemRef: 'Sol',       license: 'BSD-3-Clause', normNote: 'Concreteness 6.73/7 (BCBL)' },
+  tree:     { src: './assets/stimuli/multimap/tree.png',     source: 'MULTIMAP', itemRef: 'Arbol',     license: 'BSD-3-Clause', normNote: 'Concreteness 6.86/7 (BCBL)' },
+  umbrella: { src: './assets/stimuli/multimap/umbrella.png', source: 'MULTIMAP', itemRef: 'Paraguas',  license: 'BSD-3-Clause', normNote: 'Concreteness 6.68/7 (BCBL)' },
+  pot:      { src: './assets/stimuli/multipic/pot.png',      source: 'MultiPic', itemRef: '#369',      license: 'CC BY 4.0',    normNote: '100% US modal agreement' },
+  maize:    { src: './assets/stimuli/multipic/maize.png',    source: 'MultiPic', itemRef: '#587',      license: 'CC BY 4.0',    normNote: '93.7% US / 80.6% UK modal' },
+  goat:     { src: './assets/stimuli/multipic/goat.png',     source: 'MultiPic', itemRef: '#354',      license: 'CC BY 4.0',    normNote: '100% US / 95.9% UK modal' },
+  chicken:  { src: './assets/stimuli/multipic/chicken.png',  source: 'MultiPic', itemRef: '#454',      license: 'CC BY 4.0',    normNote: '70.7% UK / 90% ES modal' },
+  bus:      { src: './assets/stimuli/multipic/bus.png',      source: 'MultiPic', itemRef: '#273',      license: 'CC BY 4.0',    normNote: '96.3% US / 97.0% UK modal' },
+  broom:    { src: './assets/stimuli/multipic/broom.png',    source: 'MultiPic', itemRef: '#590',      license: 'CC BY 4.0',    normNote: '100% US / 93.8% UK modal' },
+  spoon:    { src: './assets/stimuli/multipic/spoon.png',    source: 'MultiPic', itemRef: '#564',      license: 'CC BY 4.0',    normNote: '100% US / 100% UK modal' },
+  shoe:     { src: './assets/stimuli/multipic/shoe.png',     source: 'MultiPic', itemRef: '#541',      license: 'CC BY 4.0',    normNote: '88.3% US / 94.0% UK modal' },
+  drum:     { src: './assets/stimuli/multipic/drum.png',     source: 'MultiPic', itemRef: '#278',      license: 'CC BY 4.0',    normNote: '91.1% US / 100% UK modal' },
+  book:     { src: './assets/stimuli/multipic/book.png',     source: 'MultiPic', itemRef: '#505',      license: 'CC BY 4.0',    normNote: '92.4% US / 100% UK modal' }
+};
+
+// Merge 26 standard global languages + standard_global pack membership + standardAsset into STIMULUS_ITEMS
 const NON_STANDARD_GLOBAL_IDS = new Set(['jerrycan', 'lantern', 'mortar']);
 for (const item of STIMULUS_ITEMS) {
+  if (STANDARD_OBJECT_ASSETS[item.id]) {
+    item.standardAsset = STANDARD_OBJECT_ASSETS[item.id];
+  }
   if (!NON_STANDARD_GLOBAL_IDS.has(item.id) && !item.packs.includes('standard_global')) {
     item.packs.push('standard_global');
   }
@@ -1103,6 +1130,52 @@ for (const item of STIMULUS_ITEMS) {
 
 export function getStimulusById(id) {
   return STIMULUS_ITEMS.find((item) => item.id === id) || STIMULUS_ITEMS[0];
+}
+
+function escapeAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Render either the verified standardized drawing (MULTIMAP / MultiPic PNG) or
+ * the high-contrast inline SVG fallback. Never emits text or dataset provenance
+ * so the patient stage stays strictly literacy-free.
+ */
+export function renderStimulusVisual(item, artworkMode = 'standardized', { alt = '', className = '' } = {}) {
+  if (artworkMode === 'standardized' && item?.standardAsset?.src) {
+    const cls = className ? `stim-raster ${escapeAttr(className)}` : 'stim-raster';
+    return `<img class="${cls}" src="${escapeAttr(item.standardAsset.src)}" alt="${escapeAttr(alt)}" decoding="async" draggable="false" />`;
+  }
+  return item?.svg || '';
+}
+
+/**
+ * Examiner-only provenance summary (shown in Examiner Answer Strip & baseline cards,
+ * never on patient display).
+ */
+export function getStimulusProvenance(item, artworkMode = 'standardized') {
+  if (artworkMode === 'standardized' && item?.standardAsset) {
+    const a = item.standardAsset;
+    const shortCode = a.source === 'MULTIMAP' ? 'MM' : 'MP';
+    const refPart = a.source === 'MultiPic' ? ` ${a.itemRef}` : '';
+    return {
+      isStandardized: true,
+      shortCode,
+      badge: `${a.source}${refPart} • ${a.license}`,
+      detail: `${a.source} (${a.itemRef}) — ${a.normNote}`
+    };
+  }
+  const reason = item?.standardAsset ? 'Vector mode selected' : 'Regional / unmatched item';
+  return {
+    isStandardized: false,
+    shortCode: 'VEC',
+    badge: `Vector SVG • ${reason}`,
+    detail: reason
+  };
 }
 
 /**

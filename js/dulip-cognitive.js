@@ -549,8 +549,18 @@ export const CALCULATION_TRIALS = [
   { id: 'calc-8', prompt: 'Reverse:  5 — 1 — 8 — 3', answer: '3 — 8 — 1 — 5', dotsA: 0, dotsB: 0, op: 'rev', note: 'High-load Backward Span (4 digits)' }
 ];
 
+// Verified MULTIMAP open-access standardized action drawings (BSD-3-Clause, BCBL)
+const STANDARD_ACTION_ASSETS = {
+  act_drink: { src: './assets/stimuli/multimap/act_drink.png', source: 'MULTIMAP', itemRef: 'beber',  license: 'BSD-3-Clause', normNote: 'Verified awake verb (BCBL)' },
+  act_eat:   { src: './assets/stimuli/multimap/act_eat.png',   source: 'MULTIMAP', itemRef: 'comer',  license: 'BSD-3-Clause', normNote: 'Concreteness 5.80/7 (BCBL)' },
+  act_cut:   { src: './assets/stimuli/multimap/act_cut.png',   source: 'MULTIMAP', itemRef: 'cortar', license: 'BSD-3-Clause', normNote: 'Concreteness 5.97/7 (BCBL)' }
+};
+
 // Merge all 26 standard global languages + supplemental South Asian/Himalayan emotion labels
 for (const act of ACTION_ITEMS) {
+  if (STANDARD_ACTION_ASSETS[act.id]) {
+    act.standardAsset = STANDARD_ACTION_ASSETS[act.id];
+  }
   for (const [langCode, lex] of Object.entries(STANDARD_LEXICONS)) {
     if (lex.actions && lex.actions[act.id]) {
       act.labels[langCode] = lex.actions[act.id];
