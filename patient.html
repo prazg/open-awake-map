@@ -89,6 +89,16 @@
       object-fit: contain;
       border-radius: 16px;
     }
+    .stim-photo {
+      display: block;
+      max-width: min(64vw, 560px);
+      max-height: min(68vh, 620px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 18px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+    }
     body.stage-dark .stim-raster {
       background: #fdfcf8;
       padding: 12px;
@@ -270,11 +280,13 @@
       EXECUTIVE_TRIALS,
       CALCULATION_TRIALS
     } from './js/dulip-cognitive.js';
+    import { getKdefFaceUrl } from './js/kdef-pack.js';
 
     const shell = document.getElementById('patient-shell');
     const stage = document.getElementById('stage');
     const langPill = document.getElementById('lang-pill');
     const fsBtn = document.getElementById('btn-fs');
+    let emotionRenderSeq = 0;
 
     fsBtn.addEventListener('click', () => {
       if (!document.fullscreenElement) {
@@ -342,9 +354,36 @@
 
       if (msg.taskMode === 'emotion') {
         const emo = EMOTION_ITEMS[msg.emotionIndex % EMOTION_ITEMS.length];
+        const seq = ++emotionRenderSeq;
+        if (msg.emotionKdefId && msg.emotionKdefSource && msg.emotionKdefSource !== 'vector') {
+          stage.innerHTML = '';
+          getKdefFaceUrl(msg.emotionKdefId, msg.emotionKdefSource, msg.emotionKdefFile || null)
+            .then((url) => {
+              if (seq !== emotionRenderSeq) return;
+              if (!url) {
+                stage.innerHTML = emo.svg;
+                return;
+              }
+              const img = document.createElement('img');
+              img.className = 'stim-photo';
+              img.src = url;
+              img.alt = 'Facial expression';
+              img.decoding = 'async';
+              img.onerror = () => {
+                if (seq === emotionRenderSeq) stage.innerHTML = emo.svg;
+              };
+              stage.innerHTML = '';
+              stage.appendChild(img);
+            })
+            .catch(() => {
+              if (seq === emotionRenderSeq) stage.innerHTML = emo.svg;
+            });
+          return;
+        }
         stage.innerHTML = emo.svg;
         return;
       }
+      emotionRenderSeq += 1;
 
       if (msg.taskMode === 'executive') {
         const ex = EXECUTIVE_TRIALS[msg.executiveIndex % EXECUTIVE_TRIALS.length];

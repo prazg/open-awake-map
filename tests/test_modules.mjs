@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STIMULUS_ITEMS, getStimulusById, renderStimulusVisual, getStimulusProvenance } from '../js/stimuli.js';
-import { ACTION_ITEMS, EMOTION_ITEMS } from '../js/dulip-cognitive.js';
+import zlib from 'node:zlib';
+import { LANGUAGES, STIMULUS_ITEMS, getStimulusById, renderStimulusVisual, getStimulusProvenance } from '../js/stimuli.js';
+import { ACTION_ITEMS, EMOTION_ITEMS, getEmotionLabel } from '../js/dulip-cognitive.js';
+import {
+  CURATED_KDEF_ACTORS,
+  parseKdefFilename,
+  parseZipCentralDirectory,
+  selectKdefEntries,
+  extractKdefEntriesFromBuffer,
+  resolveEmotionPresentation
+} from '../js/kdef-pack.js';
 import {
   FS_DK_PARCEL_META,
   getFreeSurferSurface,
@@ -337,4 +346,217 @@ test('v2.0 JSON import strips stale schema/exportedAt, drops non-finite coords, 
   const payload = buildCaseJsonPayload(migrated);
   assert.equal(payload.schema, 'OpenAwakeMap/2.1');
   assert.notEqual(payload.exportedAt, '2025-01-01T00:00:00.000Z');
+});
+
+function buildSyntheticZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const e of entries) {
+    const nameBuf = Buffer.from(e.name, 'utf8');
+    const raw = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data);
+    const method = e.method === 8 ? 8 : 0;
+    const comp = method === 8 ? zlib.deflateRawSync(raw) : raw;
+
+    const lfh = Buffer.alloc(30);
+    lfh.writeUInt32LE(0x04034b50, 0);
+    lfh.writeUInt16LE(20, 4);
+    lfh.writeUInt16LE(0, 6);
+    lfh.writeUInt16LE(method, 8);
+    lfh.writeUInt32LE(0, 14);
+    lfh.writeUInt32LE(comp.length, 18);
+    lfh.writeUInt32LE(raw.length, 22);
+    lfh.writeUInt16LE(nameBuf.length, 26);
+    lfh.writeUInt16LE(0, 28);
+    localParts.push(lfh, nameBuf, comp);
+
+    const cdh = Buffer.alloc(46);
+    cdh.writeUInt32LE(0x02014b50, 0);
+    cdh.writeUInt16LE(20, 4);
+    cdh.writeUInt16LE(20, 6);
+    cdh.writeUInt16LE(0, 8);
+    cdh.writeUInt16LE(method, 10);
+    cdh.writeUInt32LE(0, 16);
+    cdh.writeUInt32LE(comp.length, 20);
+    cdh.writeUInt32LE(raw.length, 24);
+    cdh.writeUInt16LE(nameBuf.length, 28);
+    cdh.writeUInt16LE(0, 30);
+    cdh.writeUInt16LE(0, 32);
+    cdh.writeUInt32LE(offset, 42);
+    centralParts.push(cdh, nameBuf);
+
+    offset += lfh.length + nameBuf.length + comp.length;
+  }
+  const cdBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+test('EMOTION_ITEMS includes all 7 KDEF Ekman emotions (with Disgust) across all 52 languages', () => {
+  assert.equal(EMOTION_ITEMS.length, 7);
+  const expectedCodes = ['HA', 'SA', 'AN', 'AF', 'SU', 'DI', 'NE'];
+  assert.deepEqual(EMOTION_ITEMS.map((e) => e.kdefCode), expectedCodes);
+  const disgust = EMOTION_ITEMS.find((e) => e.id === 'emo_disgust');
+  assert.ok(disgust, 'emo_disgust exists');
+  assert.ok(disgust.svg.includes('<svg'), 'emo_disgust has fallback vector SVG');
+
+  const allLangCodes = Object.keys(LANGUAGES);
+  assert.equal(allLangCodes.length, 52, 'all 52 languages registered');
+  for (const langCode of allLangCodes) {
+    for (const emo of EMOTION_ITEMS) {
+      assert.ok(
+        typeof emo.labels[langCode] === 'string' && emo.labels[langCode].trim().length > 0,
+        `Missing emotion label for ${emo.id} in language ${langCode}`
+      );
+      assert.equal(getEmotionLabel(emo, langCode), emo.labels[langCode]);
+    }
+  }
+});
+
+test('parseKdefFilename classifies straight-gaze KDEF & AKDEF and rejects profiles/junk', () => {
+  const k = parseKdefFilename('KDEF_and_AKDEF/KDEF/AF01/AF01DIS.JPG');
+  assert.deepEqual(k, {
+    kind: 'kdef',
+    id: 'AF01DIS',
+    session: 'A',
+    gender: 'F',
+    actor: 'AF01',
+    emotionCode: 'DI',
+    emotionId: 'emo_disgust',
+    ext: 'jpg'
+  });
+
+  const ak = parseKdefFilename('KDEF_and_AKDEF/AKDEF/MHAS.JPG');
+  assert.deepEqual(ak, {
+    kind: 'akdef',
+    id: 'MHAS',
+    session: null,
+    gender: 'M',
+    actor: 'M',
+    emotionCode: 'HA',
+    emotionId: 'emo_happy',
+    ext: 'jpg'
+  });
+
+  assert.equal(parseKdefFilename('KDEF/AF01/AF01HAFL.JPG'), null, 'rejects full-left profile');
+  assert.equal(parseKdefFilename('KDEF-cropped/AF02NEHR.png'), null, 'rejects half-right profile');
+  assert.equal(parseKdefFilename('__MACOSX/KDEF/._AF01HAS.JPG'), null, 'rejects macOS resource fork');
+  assert.equal(parseKdefFilename('KDEFmap/AF01.JPG'), null, 'rejects contact sheet');
+});
+
+test('ZIP streaming parser extracts DEFLATE & STORE KDEF/AKDEF JPEGs and filters curated subset on large archives', async () => {
+  const fakeJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+  const badPayload = Buffer.from('not-an-image');
+  const zipBuf = buildSyntheticZip([
+    { name: 'KDEF_and_AKDEF/KDEF/AF01/AF01HAS.JPG', data: fakeJpg, method: 8 },
+    { name: 'KDEF_and_AKDEF/AKDEF/FDIS.JPG', data: fakeJpg, method: 0 },
+    { name: 'KDEF_and_AKDEF/KDEF/AF01/AF01HAFL.JPG', data: fakeJpg, method: 8 },
+    { name: 'KDEF_and_AKDEF/KDEF/AM01/AM01NES.JPG', data: badPayload, method: 0 }
+  ]);
+
+  const cdEntries = parseZipCentralDirectory(zipBuf);
+  assert.equal(cdEntries.length, 4);
+
+  const extracted = await extractKdefEntriesFromBuffer(zipBuf);
+  assert.equal(extracted.length, 2, 'extracts valid DEFLATE + STORE straight-gaze JPEGs and rejects profile & corrupt bytes');
+  assert.deepEqual(extracted.map((e) => e.id).sort(), ['AF01HAS', 'FDIS']);
+
+  assert.equal(CURATED_KDEF_ACTORS.length, 6);
+  const largeList = [];
+  for (let i = 1; i <= 20; i++) {
+    const num = String(i).padStart(2, '0');
+    for (const emo of ['HA', 'SA', 'AN', 'AF', 'SU', 'DI', 'NE']) {
+      largeList.push({ meta: parseKdefFilename(`AF${num}${emo}S.JPG`), name: `AF${num}${emo}S.JPG` });
+      largeList.push({ meta: parseKdefFilename(`AM${num}${emo}S.JPG`), name: `AM${num}${emo}S.JPG` });
+    }
+  }
+  for (const g of ['F', 'M']) {
+    for (const emo of ['HA', 'SA', 'AN', 'AF', 'SU', 'DI', 'NE']) {
+      largeList.push({ meta: parseKdefFilename(`${g}${emo}S.JPG`), name: `${g}${emo}S.JPG` });
+    }
+  }
+  const selected = selectKdefEntries(largeList);
+  assert.equal(selected.length, 56, 'curated selection returns 42 KDEF + 14 AKDEF = 56 faces');
+});
+
+test('resolveEmotionPresentation rotates balanced actors, honors AKDEF/vector modes, and falls back safely', () => {
+  const pack = {
+    source: 'indexeddb',
+    byEmotion: {
+      emo_happy: {
+        kdef: [
+          { id: 'AF01HAS', actor: 'AF01', gender: 'F', kind: 'kdef' },
+          { id: 'AM01HAS', actor: 'AM01', gender: 'M', kind: 'kdef' },
+          { id: 'AF07HAS', actor: 'AF07', gender: 'F', kind: 'kdef' }
+        ],
+        akdef: [
+          { id: 'FHAS', actor: 'F', gender: 'F', kind: 'akdef' },
+          { id: 'MHAS', actor: 'M', gender: 'M', kind: 'akdef' }
+        ]
+      }
+    }
+  };
+
+  const p0 = resolveEmotionPresentation('emo_happy', 0, 'kdef_actors', pack);
+  const p1 = resolveEmotionPresentation('emo_happy', 1, 'kdef_actors', pack);
+  assert.equal(p0.mode, 'photo');
+  assert.equal(p0.kdefId, 'AF01HAS');
+  assert.equal(p1.kdefId, 'AM01HAS');
+
+  const ak0 = resolveEmotionPresentation('emo_happy', 0, 'akdef_avg', pack);
+  const ak1 = resolveEmotionPresentation('emo_happy', 1, 'akdef_avg', pack);
+  assert.equal(ak0.kdefId, 'FHAS');
+  assert.equal(ak1.kdefId, 'MHAS');
+
+  const vec = resolveEmotionPresentation('emo_happy', 0, 'vector', pack);
+  assert.equal(vec.mode, 'vector');
+  assert.equal(vec.kdefId, null);
+
+  const missing = resolveEmotionPresentation('emo_disgust', 0, 'kdef_actors', pack);
+  assert.equal(missing.mode, 'vector', 'missing emotion gracefully falls back to vector');
+});
+
+test('Trials CSV column 19 and Printable Report log KDEF Clause 2.2 stimulus IDs with escaping', () => {
+  const def = {
+    caseInfo: { caseId: 'OR-KDEF', hemisphere: 'right', region: 'Insular', adjunct: 'ioUS', l1: 'en', l2: 'none' },
+    settings: { stimulusArtwork: 'standardized', emotionArtwork: 'kdef_actors', mapView: 'freesurfer', fsSurface: 'both', fsShowLabels: true },
+    excludedStimuli: [], customLabels: {}, trials: [], mapPins: [], biopsies: [], seizures: []
+  };
+  const norm = normalizeLoadedState(def, { settings: { emotionArtwork: 'invalid_mode' } });
+  assert.equal(norm.settings.emotionArtwork, 'kdef_actors');
+
+  const st = {
+    ...def,
+    trials: [
+      {
+        id: 't1', timestamp: '2026-12-20T10:00:00.000Z', tag: '3', depth: 'cortical',
+        currentMa: 2.0, durationSec: 3.0, taskMode: 'emotion', languageCode: 'en',
+        stimulusId: 'emo_disgust', stimulusLabel: 'Disgusted', kdefId: 'AF01DIS',
+        outcome: 'cognitive', metricValue: '', notes: ''
+      },
+      {
+        id: 't2', timestamp: '2026-12-20T10:01:00.000Z', tag: '3', depth: 'cortical',
+        currentMa: 2.0, durationSec: 2.5, taskMode: 'emotion', languageCode: 'en',
+        stimulusId: 'emo_happy', stimulusLabel: 'Happy', kdefId: '<AM01HAS>',
+        outcome: 'normal', metricValue: '', notes: ''
+      }
+    ]
+  };
+
+  const csv = buildTrialsCsvContent(st);
+  const headers = csv.split('\n')[0].split(',');
+  assert.equal(headers[18], 'freesurfer_parcel');
+  assert.equal(headers[19], 'stimulus_kdef_id');
+  assert.ok(csv.includes(',AF01DIS'));
+
+  const html = renderPrintableReportHtml(st);
+  assert.ok(html.includes('AF01DIS'));
+  assert.ok(html.includes('&lt;AM01HAS&gt;'));
+  assert.ok(!html.includes('<AM01HAS>'));
+  assert.ok(html.includes('Lundqvist'));
 });

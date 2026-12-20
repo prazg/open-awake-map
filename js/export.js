@@ -93,7 +93,8 @@ export function buildTrialsCsvContent(state) {
     'quantitative_metric',
     'notes',
     'cortical_surface',
-    'freesurfer_parcel'
+    'freesurfer_parcel',
+    'stimulus_kdef_id'
   ];
 
   const rows = (state.trials || []).map((t, idx) => {
@@ -118,7 +119,8 @@ export function buildTrialsCsvContent(state) {
       t.metricValue || '',
       t.notes || '',
       pin ? (pin.surface || 'lateral') : '',
-      pin?.fsParcel || ''
+      pin?.fsParcel || '',
+      t.kdefId || ''
     ].map(csvCell).join(',');
   });
 
@@ -307,6 +309,15 @@ export function renderPrintableReportHtml(state) {
        </div>`
     : '';
 
+  const kdefIdsUsed = Array.from(
+    new Set((state.trials || []).map((t) => String(t.kdefId || '').trim()).filter(Boolean))
+  ).sort();
+  const kdefAttributionBlock = kdefIdsUsed.length
+    ? `<p class="report-kdef-note">
+         <strong>KDEF / AKDEF Stimuli Presented (Local Licensed Research Pack):</strong> ${kdefIdsUsed.map((id) => escapeHtml(id)).join(', ')} — Lundqvist D, Flykt A, Öhman A (1998), <em>The Karolinska Directed Emotional Faces (KDEF)</em>, Karolinska Institutet, ISBN 91-630-7164-9; Goeleven et al. (2008), DOI 10.1080/02699930701626582.
+       </p>`
+    : '';
+
   return `
     <div class="print-report">
       <div class="report-header">
@@ -365,6 +376,7 @@ export function renderPrintableReportHtml(state) {
         <tbody>${biopsyRows}</tbody>
       </table>
 
+      ${kdefAttributionBlock}
       <p class="report-footer-note">
         <strong>Protocol References &amp; Clinical Note:</strong> Tasks aligned with DuLIP (De Witte et al., <em>Brain Lang</em> 2015, PMID 25526520), MULTIMAP (Gisbert-Muñoz et al., 2021, PMID 32901346), MultiPic (Duñabeitia et al., <em>Sci Data</em> 2022, PMID 35864115), FreeSurfer Desikan-Killiany parcellation (Desikan et al., <em>NeuroImage</em> 2006, PMID 16530430), intraoperative line bisection (Thiebaut de Schotten et al., <em>Science</em> 2005, PMID 16195465), cognitive awake monitoring (Ruis, 2018, PMID 30067443; de Zwart et al., 2024, PMID 38713405), and WHO CNS5 / AOSNP-ADAPTR neuropathology (Louis et al., 2021, PMID 34185076; Buckland et al., 2024, PMID 37574221). Verify all surgical margins clinically.
       </p>

@@ -5,4 +5,5 @@ Thumbs.db
 .idea/
 __pycache__/
 snapshots/
+assets/stimuli/kdef-local/
 

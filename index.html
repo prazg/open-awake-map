@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2.3.0" />
+  <link rel="stylesheet" href="./styles.css?v=2.4.0" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -124,6 +124,40 @@
             </label>
           </div>
 
+          <div class="kdef-pack-box">
+            <div class="kdef-pack-head">
+              <div>
+                <div class="section-label">FACIAL EMOTION PACK (KDEF / AKDEF — LOCAL BYO)</div>
+                <div class="muted-sm">7 Ekman emotions (incl. Disgust / Anterior Insula). Load your licensed local <code>KDEF_and_AKDEF.zip</code> or folder.</div>
+              </div>
+              <span id="kdef-pack-status" class="tag-pill warn">Vector Fallback</span>
+            </div>
+            <div class="kdef-pack-controls">
+              <label class="field kdef-preset-field">
+                <span>Emotion Visual Mode</span>
+                <select id="select-emotion-art">
+                  <option value="kdef_actors">KDEF Multi-Actor (6 Balanced Actors)</option>
+                  <option value="akdef_avg">AKDEF Averaged Faces (F / M)</option>
+                  <option value="vector">High-Contrast Vector Faces</option>
+                </select>
+              </label>
+              <div class="kdef-pack-buttons">
+                <label class="btn btn-xs btn-outline file-upload-btn" title="Stream 42 curated KDEF + 14 AKDEF straight-gaze faces directly from KDEF_and_AKDEF.zip into browser IndexedDB">
+                  📦 Import KDEF_and_AKDEF.zip
+                  <input type="file" id="input-kdef-zip" accept=".zip,application/zip" hidden />
+                </label>
+                <label class="btn btn-xs btn-outline file-upload-btn" title="Import straight-gaze KDEF/AKDEF images from an extracted local folder">
+                  📂 Import KDEF Folder
+                  <input type="file" id="input-kdef-folder" webkitdirectory directory multiple hidden />
+                </label>
+                <button type="button" id="btn-kdef-clear" class="btn btn-xs btn-outline btn-danger-text hidden">Clear Local Pack</button>
+              </div>
+            </div>
+            <p class="kdef-license-note">
+              <strong>Zero-Redistribution Compliance:</strong> KDEF/AKDEF photos remain strictly inside this browser's local IndexedDB (or your local <code>.gitignore</code>d folder) and are never uploaded or published (Karolinska Institutet non-commercial terms; Lundqvist et al., 1998).
+            </p>
+          </div>
+
           <div class="setup-footer-actions">
             <button id="btn-start-mapping" class="btn btn-primary btn-lg">Launch Live OR Mapping →</button>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -178,6 +212,7 @@
               </div>
               <div class="stage-controls">
                 <button id="btn-artwork-mode" class="btn btn-xs btn-outline" title="Switch between Standardized (MULTIMAP/MultiPic) and High-Contrast Vector artwork">Art: Std</button>
+                <button id="btn-next-actor" class="btn btn-xs btn-outline hidden" title="Cycle KDEF / AKDEF actor face for the current emotion">↻ Actor</button>
                 <button id="btn-stage-theme" class="btn btn-xs btn-outline" title="Switch patient card between ivory and dark mode">Contrast</button>
                 <button id="btn-prev-stim" class="btn btn-xs btn-outline" title="Previous stimulus (←)">←</button>
                 <button id="btn-next-stim" class="btn btn-xs btn-outline" title="Next stimulus (→)">→</button>
@@ -544,6 +579,6 @@
 
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=2.4.0"></script>
 </body>
 </html>

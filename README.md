@@ -36,7 +36,7 @@ Aligned with the **Dutch Linguistic Intraoperative Protocol (DuLIP — De Witte 
 
 ### 2. Non-Language Cognitive Awake Assessment Suite
 * **Interactive Visuospatial Line Bisection (`Right Parietal / SLF II`):** Touch/click directly on variable-offset horizontal lines; computes real-time signed `% deviation` (`> +10%` rightward flags Left Hemispatial Neglect).
-* **Social Cognition / Facial Emotion Recognition (`Right AF / Right IFOF / Insula`):** 6 cross-cultural high-contrast expression SVGs (*Happy, Sad, Angry, Afraid, Surprised, Neutral*).
+* **Social Cognition / Facial Emotion Recognition (`Right AF / Right IFOF / Anterior Insula`):** All 7 Ekman basic emotions (*Happy, Sad, Angry, Afraid, Surprised, Disgusted, Neutral*) across 52 languages with high-contrast fallback vector SVGs **plus a zero-redistribution local Bring-Your-Own (BYO) KDEF / AKDEF importer** (accepts your licensed `KDEF_and_AKDEF.zip` or extracted folder directly into browser IndexedDB with multi-actor rotation, AKDEF averaged preset, exact KDEF ID trial logging, and an optional `.gitignore`d local helper `scripts/prepare_local_kdef.py`).
 * **Executive Function & Inhibition (`DLPFC / ACC / FAT`):** Literacy-free **Arrow Flanker & Go/No-Go** inhibition trials (`→ → ← → →` and red stop octagon).
 * **Working Memory & Calculation (`Angular Gyrus / Frontoparietal`):** Mental arithmetic and backward digit-span trials.
 
@@ -72,6 +72,7 @@ All citations are also embedded offline inside Tab **5. Protocols & Refs** (`js/
 18. **MultiPic Global Multilingual Database:** Duñabeitia JA, Baciero A, Antoniou K, et al. *The Multilingual Picture Database.* **Scientific Data** (2022);9:431. [PMID: 35864115](https://pubmed.ncbi.nlm.nih.gov/35864115/) | DOI: `10.1038/s41597-022-01552-7`
 19. **FreeSurfer Desikan-Killiany Cortical Parcellation:** Desikan RS, Ségonne F, Fischl B, et al. *An automated labeling system for subdividing the human cerebral cortex on MRI scans into gyral based regions of interest.* **NeuroImage** (2006);31(3):968–980. [PMID: 16530430](https://pubmed.ncbi.nlm.nih.gov/16530430/) | DOI: `10.1016/j.neuroimage.2006.01.021`
 20. **`ggseg` 2D Cortical Atlas Geometry:** Mowinckel AM, Vidal-Piñeiro D. *Visualization of Brain Statistics With R Packages ggseg and ggseg3d.* **Adv Methods Pract Psychol Sci** (2020);3(4):466–483. DOI: `10.1177/2515245920928009`
+21. **KDEF & AKDEF Facial Emotion Sets (Local BYO Licensed Import Only):** Lundqvist D, Flykt A, Öhman A (1998) *The Karolinska Directed Emotional Faces (KDEF)* & Lundqvist D, Litton JE (1998) *AKDEF*, Karolinska Institutet, ISBN `91-630-7164-9`; validated in Goeleven E, De Raedt R, Leyman L, Verschuere B. **Cognition and Emotion** (2008);22(6):1094–1118. DOI: `10.1080/02699930701626582` *(No KDEF/AKDEF images are bundled or redistributed in this repository; licensed researchers load their own local copy via Tab 1 Setup or `scripts/prepare_local_kdef.py`.)*
 
 > **Third-Party Asset Licenses:** See [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) for full BSD 3-Clause (MULTIMAP / BCBL), CC BY 4.0 (MultiPic), and MIT (`ggseg` / `python-ggseg`) attribution notices.
 

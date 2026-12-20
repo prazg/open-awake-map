@@ -45,6 +45,15 @@ import {
 } from './brain-map.js';
 import { getFreeSurferParcelMeta } from './freesurfer-dk-atlas.js';
 import {
+  extractKdefEntriesFromZipFile,
+  extractKdefEntriesFromFileList,
+  saveKdefPackToIdb,
+  clearKdefPackFromIdb,
+  loadActiveKdefPack,
+  getKdefFaceUrl,
+  resolveEmotionPresentation
+} from './kdef-pack.js';
+import {
   exportCaseJson,
   exportDialectPackJson,
   exportTrialsCsv,
@@ -74,6 +83,7 @@ function createDefaultState() {
     },
     settings: {
       stimulusArtwork: 'standardized',
+      emotionArtwork: 'kdef_actors',
       literacyFree: true,
       autoAdvance: true,
       showExaminerCue: true,
@@ -117,6 +127,11 @@ const runtime = {
   bisectionMarkPct: null,
   bisectionDeviationPct: null,
   emotionIndex: 0,
+  emotionStep: 0,
+  emotionActorOffset: 0,
+  kdefPack: null,
+  activeEmotionPresentation: null,
+  emotionRenderSeq: 0,
   executiveIndex: 0,
   calculationIndex: 0,
   activeLangSlot: 'l1',
@@ -208,6 +223,9 @@ function broadcastPatientStage() {
     bisectionIndex: runtime.bisectionIndex,
     bisectionMarkPct: runtime.bisectionMarkPct,
     emotionIndex: runtime.emotionIndex,
+    emotionKdefId: runtime.taskMode === 'emotion' ? (runtime.activeEmotionPresentation?.kdefId || null) : null,
+    emotionKdefSource: runtime.taskMode === 'emotion' ? (runtime.activeEmotionPresentation?.source || 'vector') : 'vector',
+    emotionKdefFile: runtime.taskMode === 'emotion' ? (runtime.activeEmotionPresentation?.file || null) : null,
     executiveIndex: runtime.executiveIndex,
     calculationIndex: runtime.calculationIndex,
     activeLangSlot: runtime.activeLangSlot,
@@ -371,6 +389,84 @@ function initSetupControls() {
     renderPatientStage();
   });
 
+  const emoArtSel = document.getElementById('select-emotion-art');
+  if (emoArtSel) {
+    emoArtSel.addEventListener('change', (e) => {
+      state.settings.emotionArtwork = e.target.value;
+      saveState();
+      updateKdefPackUi();
+      renderPatientStage();
+    });
+  }
+
+  const handleKdefImport = async (entries, label) => {
+    if (!entries.length) {
+      showToast(`No straight-gaze KDEF/AKDEF face images found in ${label}.`);
+      return;
+    }
+    await saveKdefPackToIdb(entries);
+    runtime.kdefPack = await loadActiveKdefPack();
+    runtime.emotionActorOffset = 0;
+    if (state.settings.emotionArtwork === 'vector') {
+      state.settings.emotionArtwork = runtime.kdefPack?.kdefCount > 0 ? 'kdef_actors' : 'akdef_avg';
+      saveState();
+    }
+    updateKdefPackUi();
+    renderPatientStage();
+    const kN = runtime.kdefPack?.kdefCount || 0;
+    const aN = runtime.kdefPack?.akdefCount || 0;
+    showToast(`Loaded ${kN} KDEF + ${aN} AKDEF faces locally into browser IndexedDB (offline-ready).`);
+  };
+
+  const kdefZipInput = document.getElementById('input-kdef-zip');
+  if (kdefZipInput) {
+    kdefZipInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('kdef-pack-status');
+      if (statusEl) statusEl.textContent = 'Reading ZIP...';
+      try {
+        const entries = await extractKdefEntriesFromZipFile(file, (done, total) => {
+          if (statusEl) statusEl.textContent = `Extracting ${done}/${total}...`;
+        });
+        await handleKdefImport(entries, file.name);
+      } catch (err) {
+        updateKdefPackUi();
+        showToast(`KDEF ZIP import failed: ${err.message}`);
+      }
+      e.target.value = '';
+    });
+  }
+
+  const kdefFolderInput = document.getElementById('input-kdef-folder');
+  if (kdefFolderInput) {
+    kdefFolderInput.addEventListener('change', async (e) => {
+      const files = e.target.files;
+      if (!files || !files.length) return;
+      const statusEl = document.getElementById('kdef-pack-status');
+      if (statusEl) statusEl.textContent = 'Importing folder...';
+      try {
+        const entries = await extractKdefEntriesFromFileList(files);
+        await handleKdefImport(entries, 'selected folder');
+      } catch (err) {
+        updateKdefPackUi();
+        showToast(`KDEF folder import failed: ${err.message}`);
+      }
+      e.target.value = '';
+    });
+  }
+
+  const kdefClearBtn = document.getElementById('btn-kdef-clear');
+  if (kdefClearBtn) {
+    kdefClearBtn.addEventListener('click', async () => {
+      await clearKdefPackFromIdb();
+      runtime.kdefPack = await loadActiveKdefPack();
+      updateKdefPackUi();
+      renderPatientStage();
+      showToast('Cleared browser-stored local KDEF/AKDEF pack.');
+    });
+  }
+
   document.getElementById('btn-include-all').addEventListener('click', () => {
     state.excludedStimuli = [];
     saveState();
@@ -397,6 +493,9 @@ function initSetupControls() {
     state = createDefaultState();
     runtime.pendingBiopsyCoords = null;
     runtime.inspectedParcelId = null;
+    runtime.emotionStep = 0;
+    runtime.emotionIndex = 0;
+    runtime.emotionActorOffset = 0;
     updateRoiInspector(null);
     saveState();
     syncSetupInputsFromState();
@@ -423,6 +522,36 @@ function updateArtworkToggleUi() {
   }
 }
 
+function updateKdefPackUi() {
+  const statusEl = document.getElementById('kdef-pack-status');
+  const clearBtn = document.getElementById('btn-kdef-clear');
+  const sel = document.getElementById('select-emotion-art');
+  if (sel) sel.value = state.settings.emotionArtwork || 'kdef_actors';
+
+  const pack = runtime.kdefPack;
+  if (statusEl) {
+    if (pack && pack.total > 0) {
+      const origin = pack.source === 'local-folder' ? 'Local Folder' : 'Local IndexedDB';
+      statusEl.textContent = `Ready: ${pack.kdefCount} KDEF + ${pack.akdefCount} AKDEF (${origin})`;
+      statusEl.className = 'tag-pill ok';
+    } else {
+      statusEl.textContent = 'Vector Fallback — Import KDEF Locally';
+      statusEl.className = 'tag-pill warn';
+    }
+  }
+  if (clearBtn) {
+    clearBtn.classList.toggle('hidden', !(pack && pack.source === 'indexeddb'));
+  }
+}
+
+async function initKdefLocalPack() {
+  runtime.kdefPack = await loadActiveKdefPack();
+  updateKdefPackUi();
+  if (runtime.taskMode === 'emotion') {
+    renderPatientStage();
+  }
+}
+
 function syncSetupInputsFromState() {
   document.getElementById('input-case-id').value = state.caseInfo.caseId || '';
   document.getElementById('select-hemisphere').value = state.caseInfo.hemisphere || 'left';
@@ -435,6 +564,7 @@ function syncSetupInputsFromState() {
   document.getElementById('chk-auto-advance').checked = Boolean(state.settings.autoAdvance);
   document.getElementById('chk-show-examiner-cue').checked = Boolean(state.settings.showExaminerCue);
   updateArtworkToggleUi();
+  updateKdefPackUi();
   updateDialectBanner();
 }
 
@@ -566,6 +696,12 @@ function renderPatientStage() {
     cueSource.title = prov.detail;
   };
   setCueProvenance(null);
+  const nextActorBtn = document.getElementById('btn-next-actor');
+  if (nextActorBtn) nextActorBtn.classList.add('hidden');
+  if (runtime.taskMode !== 'emotion') {
+    runtime.emotionRenderSeq += 1;
+    runtime.activeEmotionPresentation = null;
+  }
 
   const isL2 = runtime.taskMode === 'bilingual' && runtime.activeLangSlot === 'l2' && state.caseInfo.l2 !== 'none';
   const langCode = getActiveLanguageCode();
@@ -705,10 +841,56 @@ function renderPatientStage() {
 
   // --- COGNITIVE: Social Cognition / Facial Emotion Recognition ---
   if (runtime.taskMode === 'emotion') {
-    const emo = EMOTION_ITEMS[runtime.emotionIndex % EMOTION_ITEMS.length];
+    const emoIdx = ((runtime.emotionStep % EMOTION_ITEMS.length) + EMOTION_ITEMS.length) % EMOTION_ITEMS.length;
+    runtime.emotionIndex = emoIdx;
+    const passIdx = Math.floor(runtime.emotionStep / EMOTION_ITEMS.length) + runtime.emotionActorOffset;
+    const emo = EMOTION_ITEMS[emoIdx];
     const lbl = getEmotionLabel(emo, langCode);
-    counter.textContent = `Emotion ${(runtime.emotionIndex % EMOTION_ITEMS.length) + 1} / ${EMOTION_ITEMS.length}`;
-    content.innerHTML = emo.svg;
+    const pres = resolveEmotionPresentation(emo.id, passIdx, state.settings.emotionArtwork, runtime.kdefPack);
+    runtime.activeEmotionPresentation = pres;
+
+    counter.textContent = `Emotion ${emoIdx + 1} / ${EMOTION_ITEMS.length}`;
+    if (nextActorBtn) {
+      nextActorBtn.classList.toggle('hidden', pres.totalActors <= 1);
+    }
+
+    if (cueSource) {
+      cueSource.classList.remove('hidden');
+      cueSource.classList.toggle('is-std', pres.mode === 'photo');
+      cueSource.textContent = pres.sourceLabel;
+      cueSource.title = pres.mode === 'photo'
+        ? `${pres.sourceLabel} — Lundqvist et al. (1998), Karolinska Institutet (local non-commercial use)`
+        : 'Vector fallback — import your licensed local KDEF_and_AKDEF.zip in Tab 1 Setup for real faces';
+    }
+
+    const seq = ++runtime.emotionRenderSeq;
+    if (pres.mode === 'photo' && pres.kdefId) {
+      content.innerHTML = '';
+      getKdefFaceUrl(pres.kdefId, pres.source, pres.file)
+        .then((url) => {
+          if (seq !== runtime.emotionRenderSeq) return;
+          if (!url) {
+            content.innerHTML = emo.svg;
+            return;
+          }
+          const img = document.createElement('img');
+          img.className = 'stim-photo';
+          img.src = url;
+          img.alt = lbl;
+          img.decoding = 'async';
+          img.onerror = () => {
+            if (seq === runtime.emotionRenderSeq) content.innerHTML = emo.svg;
+          };
+          content.innerHTML = '';
+          content.appendChild(img);
+        })
+        .catch(() => {
+          if (seq === runtime.emotionRenderSeq) content.innerHTML = emo.svg;
+        });
+    } else {
+      content.innerHTML = emo.svg;
+    }
+
     if (!state.settings.literacyFree) {
       caption.classList.remove('hidden');
       caption.textContent = lbl;
@@ -716,7 +898,9 @@ function renderPatientStage() {
     cueBadge.textContent = 'SOCIAL COGNITION / MENTALIZING';
     cueWord.textContent = lbl;
     cuePhonetic.textContent = emo.tract;
-    cueCarrier.textContent = 'Patient names the facial emotion (Herbet et al., Neuropsychologia 2018, PMID 29360518)';
+    cueCarrier.textContent = pres.mode === 'photo'
+      ? `Stimulus ${pres.kdefId} • Patient names facial emotion (Herbet et al., 2018; Lundqvist et al., 1998)`
+      : 'Patient names the facial emotion (Herbet et al., Neuropsychologia 2018, PMID 29360518)';
     broadcastPatientStage();
     return;
   }
@@ -813,7 +997,9 @@ function advanceStimulus(delta = 1) {
     runtime.bisectionMarkPct = null;
     runtime.bisectionDeviationPct = null;
   } else if (runtime.taskMode === 'emotion') {
-    runtime.emotionIndex = (runtime.emotionIndex + delta + EMOTION_ITEMS.length) % EMOTION_ITEMS.length;
+    const nextStep = runtime.emotionStep + delta;
+    runtime.emotionStep = nextStep < 0 ? EMOTION_ITEMS.length - 1 : nextStep;
+    runtime.emotionIndex = runtime.emotionStep % EMOTION_ITEMS.length;
   } else if (runtime.taskMode === 'executive') {
     runtime.executiveIndex = (runtime.executiveIndex + delta + EXECUTIVE_TRIALS.length) % EXECUTIVE_TRIALS.length;
   } else if (runtime.taskMode === 'calculation') {
@@ -1000,6 +1186,7 @@ function logOutcome(outcomeKey) {
   let stimulusId = '';
   let stimulusLabel = '';
   let metricValue = '';
+  let kdefId = '';
 
   if (runtime.taskMode === 'semantic') {
     const trip = SEMANTIC_TRIPLETS[runtime.semanticIndex % SEMANTIC_TRIPLETS.length];
@@ -1024,6 +1211,7 @@ function logOutcome(outcomeKey) {
     const emo = EMOTION_ITEMS[runtime.emotionIndex % EMOTION_ITEMS.length];
     stimulusId = emo.id;
     stimulusLabel = getEmotionLabel(emo, langCode);
+    kdefId = runtime.activeEmotionPresentation?.kdefId || '';
   } else if (runtime.taskMode === 'executive') {
     const ex = EXECUTIVE_TRIALS[runtime.executiveIndex % EXECUTIVE_TRIALS.length];
     stimulusId = ex.id;
@@ -1050,6 +1238,7 @@ function logOutcome(outcomeKey) {
     languageCode: langCode,
     stimulusId,
     stimulusLabel,
+    ...(kdefId ? { kdefId } : {}),
     outcome: outcomeKey,
     metricValue,
     notes: noteInput.value.trim()
@@ -1522,6 +1711,13 @@ function bindGlobalEvents() {
   document.getElementById('btn-prev-stim').addEventListener('click', () => advanceStimulus(-1));
   document.getElementById('btn-next-stim').addEventListener('click', () => advanceStimulus(1));
   document.getElementById('btn-shuffle-stim').addEventListener('click', shuffleDeck);
+  const nextActorBtnEl = document.getElementById('btn-next-actor');
+  if (nextActorBtnEl) {
+    nextActorBtnEl.addEventListener('click', () => {
+      runtime.emotionActorOffset += 1;
+      renderPatientStage();
+    });
+  }
   document.getElementById('btn-artwork-mode').addEventListener('click', () => {
     const isStd = (state.settings.stimulusArtwork || 'standardized') === 'standardized';
     state.settings.stimulusArtwork = isStd ? 'vector' : 'standardized';
@@ -1776,3 +1972,4 @@ renderReferencesTab();
 document.getElementById('bio-vial-id').value = nextVialId();
 bindGlobalEvents();
 initPwa();
+initKdefLocalPack();

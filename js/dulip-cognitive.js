@@ -375,6 +375,7 @@ export const LINE_BISECTION_TRIALS = [
 export const EMOTION_ITEMS = [
   {
     id: 'emo_happy',
+    kdefCode: 'HA',
     tract: 'Right IFOF / Right AF / Insula',
     labels: {
       en: 'Happy / Joy',
@@ -398,6 +399,7 @@ export const EMOTION_ITEMS = [
   },
   {
     id: 'emo_sad',
+    kdefCode: 'SA',
     tract: 'Right IFOF / Right AF / Amygdala',
     labels: {
       en: 'Sad / Crying',
@@ -424,6 +426,7 @@ export const EMOTION_ITEMS = [
   },
   {
     id: 'emo_angry',
+    kdefCode: 'AN',
     tract: 'Right IFOF / Insula / Orbitofrontal',
     labels: {
       en: 'Angry / Mad',
@@ -449,6 +452,7 @@ export const EMOTION_ITEMS = [
   },
   {
     id: 'emo_fear',
+    kdefCode: 'AF',
     tract: 'Amygdala / Uncinate / Right IFOF',
     labels: {
       en: 'Afraid / Scared',
@@ -476,6 +480,7 @@ export const EMOTION_ITEMS = [
   },
   {
     id: 'emo_surprised',
+    kdefCode: 'SU',
     tract: 'Right AF / Temporal-Parietal Mentalizing',
     labels: {
       en: 'Surprised / Shocked',
@@ -500,7 +505,33 @@ export const EMOTION_ITEMS = [
     </svg>`
   },
   {
+    id: 'emo_disgust',
+    kdefCode: 'DI',
+    tract: 'Anterior Insula / Right IFOF / Basal Ganglia',
+    labels: {
+      en: 'Disgusted / Repulsed',
+      ne: 'घिन लागेको (Ghin laageko)',
+      hi: 'घृणा / घिन (Ghrinaa / Ghin)',
+      pa: 'ਘਿਣ (Ghin)',
+      bn: 'ঘৃণা / বিরক্ত (Ghrinaa)',
+      ur: 'گھن / کراہت (Ghin / Karaahat)',
+      si: 'පිළිකුල (Pilikula)',
+      ta: 'அருவருப்பு (Aruvaruppu)',
+      es: 'Asco / Disgustado',
+      fr: 'Dégoûté',
+      sw: 'Kinyaa / Karaha',
+      ar: 'مشمئز (Mushma-izz)'
+    },
+    svg: `<svg viewBox="0 0 240 240" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="120" cy="120" r="88" fill="#bef264" stroke="#111827" stroke-width="8"/>
+      <path d="M70 92l28 10-24 10M170 92l-28 10 24 10" fill="none" stroke="#111827" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M108 122c6-6 18-6 24 0" fill="none" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+      <path d="M78 164c12-14 26-6 42-14 16 8 30 0 42 14" fill="none" stroke="#111827" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`
+  },
+  {
     id: 'emo_calm',
+    kdefCode: 'NE',
     tract: 'Baseline / Neutral Affect Control',
     labels: {
       en: 'Neutral / Calm',

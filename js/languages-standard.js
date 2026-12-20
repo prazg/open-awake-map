@@ -97,7 +97,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Vegen (Hij veegt)', phonetic: 'VAY-ghen' },
       act_clap: { text: 'Klappen (Hij klapt)', phonetic: 'KLAP-pen' }
     },
-    emotions: { emo_happy: 'Blij', emo_sad: 'Verdrietig', emo_angry: 'Boos', emo_fear: 'Bang', emo_surprised: 'Verrast', emo_calm: 'Neutraal / Rustig' }
+    emotions: { emo_happy: 'Blij', emo_sad: 'Verdrietig', emo_angry: 'Boos', emo_fear: 'Bang', emo_surprised: 'Verrast', emo_disgust: 'Walgend / Afschuw', emo_calm: 'Neutraal / Rustig' }
   },
   de: {
     objects: {
@@ -136,7 +136,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Fegen (Er fegt)', phonetic: 'FAY-gen' },
       act_clap: { text: 'Klatschen (Er klatscht)', phonetic: 'KLAHT-shen' }
     },
-    emotions: { emo_happy: 'Glücklich / Froh', emo_sad: 'Traurig', emo_angry: 'Wütend', emo_fear: 'Ängstlich', emo_surprised: 'Überrascht', emo_calm: 'Neutral / Ruhig' }
+    emotions: { emo_happy: 'Glücklich / Froh', emo_sad: 'Traurig', emo_angry: 'Wütend', emo_fear: 'Ängstlich', emo_surprised: 'Überrascht', emo_disgust: 'Angeekelt / Ekel', emo_calm: 'Neutral / Ruhig' }
   },
   it: {
     objects: {
@@ -175,7 +175,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Spazzare (Spazza)', phonetic: 'spaht-TSAH-reh' },
       act_clap: { text: 'Applaudire (Applaude)', phonetic: 'ahp-plow-DEE-reh' }
     },
-    emotions: { emo_happy: 'Felice', emo_sad: 'Triste', emo_angry: 'Arrabbiato', emo_fear: 'Spaventato', emo_surprised: 'Sorpreso', emo_calm: 'Neutro / Calmo' }
+    emotions: { emo_happy: 'Felice', emo_sad: 'Triste', emo_angry: 'Arrabbiato', emo_fear: 'Spaventato', emo_surprised: 'Sorpreso', emo_disgust: 'Disgustato', emo_calm: 'Neutro / Calmo' }
   },
   ru: {
     objects: {
@@ -214,7 +214,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Подметает', phonetic: 'pod-mye-TAH-yet' },
       act_clap: { text: 'Хлопает', phonetic: 'KHLOH-pah-yet' }
     },
-    emotions: { emo_happy: 'Радостный', emo_sad: 'Грустный', emo_angry: 'Злой', emo_fear: 'Испуганный', emo_surprised: 'Удивлённый', emo_calm: 'Спокойный' }
+    emotions: { emo_happy: 'Радостный', emo_sad: 'Грустный', emo_angry: 'Злой', emo_fear: 'Испуганный', emo_surprised: 'Удивлённый', emo_disgust: 'Отвращение', emo_calm: 'Спокойный' }
   },
   pl: {
     objects: {
@@ -253,7 +253,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Zamiata', phonetic: 'zah-MYAH-tah' },
       act_clap: { text: 'Klaszcze', phonetic: 'KLAHSH-cheh' }
     },
-    emotions: { emo_happy: 'Szczęśliwy', emo_sad: 'Smutny', emo_angry: 'Zły', emo_fear: 'Przestraszony', emo_surprised: 'Zaskoczony', emo_calm: 'Spokojny' }
+    emotions: { emo_happy: 'Szczęśliwy', emo_sad: 'Smutny', emo_angry: 'Zły', emo_fear: 'Przestraszony', emo_surprised: 'Zaskoczony', emo_disgust: 'Zniesmaczony / Obrzydzenie', emo_calm: 'Spokojny' }
   },
   uk: {
     objects: {
@@ -292,7 +292,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Підмітає', phonetic: 'peed-mee-TAH-yeh' },
       act_clap: { text: 'Плескає', phonetic: 'PLEH-skah-yeh' }
     },
-    emotions: { emo_happy: 'Щасливий', emo_sad: 'Сумний', emo_angry: 'Сердитий', emo_fear: 'Наляканий', emo_surprised: 'Здивований', emo_calm: 'Спокійний' }
+    emotions: { emo_happy: 'Щасливий', emo_sad: 'Сумний', emo_angry: 'Сердитий', emo_fear: 'Наляканий', emo_surprised: 'Здивований', emo_disgust: 'Огида / Відраза', emo_calm: 'Спокійний' }
   },
   tr: {
     objects: {
@@ -331,7 +331,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Süpürüyor', phonetic: 'sue-pue-rue-YOR' },
       act_clap: { text: 'Alkışlıyor', phonetic: 'ahl-kuhsh-luh-YOR' }
     },
-    emotions: { emo_happy: 'Mutlu', emo_sad: 'Üzgün', emo_angry: 'Kızgın', emo_fear: 'Korkmuş', emo_surprised: 'Şaşkın', emo_calm: 'Sakin / Nötr' }
+    emotions: { emo_happy: 'Mutlu', emo_sad: 'Üzgün', emo_angry: 'Kızgın', emo_fear: 'Korkmuş', emo_surprised: 'Şaşkın', emo_disgust: 'İğrenmiş / Tiksinmiş', emo_calm: 'Sakin / Nötr' }
   },
   ro: {
     objects: {
@@ -370,7 +370,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Mătură', phonetic: 'MUH-too-ruh' },
       act_clap: { text: 'Aplaudă', phonetic: 'ah-PLOW-duh' }
     },
-    emotions: { emo_happy: 'Fericit', emo_sad: 'Trist', emo_angry: 'Furios', emo_fear: 'Speriat', emo_surprised: 'Surprins', emo_calm: 'Calm / Neutru' }
+    emotions: { emo_happy: 'Fericit', emo_sad: 'Trist', emo_angry: 'Furios', emo_fear: 'Speriat', emo_surprised: 'Surprins', emo_disgust: 'Dezgustat', emo_calm: 'Calm / Neutru' }
   },
   el: {
     objects: {
@@ -409,7 +409,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Σκουπίζει', phonetic: 'skoo-PEE-zee' },
       act_clap: { text: 'Χειροκροτεί', phonetic: 'khee-roh-kroh-TEE' }
     },
-    emotions: { emo_happy: 'Χαρούμενος', emo_sad: 'Λυπημένος', emo_angry: 'Θυμωμένος', emo_fear: 'Φοβισμένος', emo_surprised: 'Έκπληκτος', emo_calm: 'Ήρεμος' }
+    emotions: { emo_happy: 'Χαρούμενος', emo_sad: 'Λυπημένος', emo_angry: 'Θυμωμένος', emo_fear: 'Φοβισμένος', emo_surprised: 'Έκπληκτος', emo_disgust: 'Αηδιασμένος', emo_calm: 'Ήρεμος' }
   },
   sv: {
     objects: {
@@ -448,7 +448,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Sopar', phonetic: 'SOH-par' },
       act_clap: { text: 'Klappar', phonetic: 'KLAHP-par' }
     },
-    emotions: { emo_happy: 'Glad', emo_sad: 'Ledsen', emo_angry: 'Arg', emo_fear: 'Rädd', emo_surprised: 'Förvånad', emo_calm: 'Lugn / Neutral' }
+    emotions: { emo_happy: 'Glad', emo_sad: 'Ledsen', emo_angry: 'Arg', emo_fear: 'Rädd', emo_surprised: 'Förvånad', emo_disgust: 'Äcklad / Avsmak', emo_calm: 'Lugn / Neutral' }
   },
   cs: {
     objects: {
@@ -487,7 +487,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Zametá', phonetic: 'ZAH-meh-taa' },
       act_clap: { text: 'Tleská', phonetic: 'TLEH-skaa' }
     },
-    emotions: { emo_happy: 'Šťastný', emo_sad: 'Smutný', emo_angry: 'Naštvaný', emo_fear: 'Vystrašený', emo_surprised: 'Překvapený', emo_calm: 'Klidný' }
+    emotions: { emo_happy: 'Šťastný', emo_sad: 'Smutný', emo_angry: 'Naštvaný', emo_fear: 'Vystrašený', emo_surprised: 'Překvapený', emo_disgust: 'Znechucený / Odpor', emo_calm: 'Klidný' }
   },
   hu: {
     objects: {
@@ -526,7 +526,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Seper', phonetic: 'SHEH-pair' },
       act_clap: { text: 'Tapsol', phonetic: 'TAHP-shohl' }
     },
-    emotions: { emo_happy: 'Boldog', emo_sad: 'Szomorú', emo_angry: 'Dühös', emo_fear: 'Fél', emo_surprised: 'Meglepett', emo_calm: 'Nyugodt' }
+    emotions: { emo_happy: 'Boldog', emo_sad: 'Szomorú', emo_angry: 'Dühös', emo_fear: 'Fél', emo_surprised: 'Meglepett', emo_disgust: 'Undorodó', emo_calm: 'Nyugodt' }
   },
   zh: {
     objects: {
@@ -565,7 +565,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: '扫地', phonetic: 'sǎo dì' },
       act_clap: { text: '拍手', phonetic: 'pāi shǒu' }
     },
-    emotions: { emo_happy: '开心 (Kāixīn)', emo_sad: '伤心 (Shāngxīn)', emo_angry: '生气 (Shēngqì)', emo_fear: '害怕 (Hàipà)', emo_surprised: '惊讶 (Jīngyà)', emo_calm: '平静 (Píngjìng)' }
+    emotions: { emo_happy: '开心 (Kāixīn)', emo_sad: '伤心 (Shāngxīn)', emo_angry: '生气 (Shēngqì)', emo_fear: '害怕 (Hàipà)', emo_surprised: '惊讶 (Jīngyà)', emo_disgust: '厌恶 / 恶心 (Yànwù)', emo_calm: '平静 (Píngjìng)' }
   },
   yue: {
     objects: {
@@ -604,7 +604,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: '掃地', phonetic: 'sou déi' },
       act_clap: { text: '拍手', phonetic: 'paak sáu' }
     },
-    emotions: { emo_happy: '開心 (Hōisām)', emo_sad: '唔開心 / 傷心', emo_angry: '嬲 (Nāu)', emo_fear: '驚 (Gēng)', emo_surprised: '驚訝 / 詫異', emo_calm: '平靜' }
+    emotions: { emo_happy: '開心 (Hōisām)', emo_sad: '唔開心 / 傷心', emo_angry: '嬲 (Nāu)', emo_fear: '驚 (Gēng)', emo_surprised: '驚訝 / 詫異', emo_disgust: '核突 / 厭惡 (Wat-dat)', emo_calm: '平靜' }
   },
   ja: {
     objects: {
@@ -643,7 +643,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: '掃いている', phonetic: 'ha-i-te i-ru' },
       act_clap: { text: '拍手している', phonetic: 'ha-ku-shu shi-te i-ru' }
     },
-    emotions: { emo_happy: '嬉しい (Ureshii)', emo_sad: '悲しい (Kanashii)', emo_angry: '怒っている (Okotte iru)', emo_fear: '怖い (Kowai)', emo_surprised: '驚いている (Odoroite)', emo_calm: '普通 / 落ち着いている' }
+    emotions: { emo_happy: '嬉しい (Ureshii)', emo_sad: '悲しい (Kanashii)', emo_angry: '怒っている (Okotte iru)', emo_fear: '怖い (Kowai)', emo_surprised: '驚いている (Odoroite)', emo_disgust: '嫌悪 / うんざり (Ken-o)', emo_calm: '普通 / 落ち着いている' }
   },
   ko: {
     objects: {
@@ -682,7 +682,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: '쓸고 있어요', phonetic: 'sseul-go i-sseo-yo' },
       act_clap: { text: '박수치고 있어요', phonetic: 'bak-soo-chi-go i-sseo-yo' }
     },
-    emotions: { emo_happy: '기쁨 / 행복 (Gippeum)', emo_sad: '슬픔 (Seulpeum)', emo_angry: '화남 (Hwanam)', emo_fear: '무서움 (Museoum)', emo_surprised: '놀람 (Nollam)', emo_calm: '평온 / 보통' }
+    emotions: { emo_happy: '기쁨 / 행복 (Gippeum)', emo_sad: '슬픔 (Seulpeum)', emo_angry: '화남 (Hwanam)', emo_fear: '무서움 (Museoum)', emo_surprised: '놀람 (Nollam)', emo_disgust: '혐오 / 역겨움 (Hyeomo)', emo_calm: '평온 / 보통' }
   },
   vi: {
     objects: {
@@ -721,7 +721,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Đang quét nhà', phonetic: 'daang kwet nyaa' },
       act_clap: { text: 'Đang vỗ tay', phonetic: 'daang voh tye' }
     },
-    emotions: { emo_happy: 'Vui vẻ', emo_sad: 'Buồn', emo_angry: 'Tức giận', emo_fear: 'Sợ hãi', emo_surprised: 'Ngạc nhiên', emo_calm: 'Bình thường' }
+    emotions: { emo_happy: 'Vui vẻ', emo_sad: 'Buồn', emo_angry: 'Tức giận', emo_fear: 'Sợ hãi', emo_surprised: 'Ngạc nhiên', emo_disgust: 'Ghê tởm', emo_calm: 'Bình thường' }
   },
   th: {
     objects: {
@@ -760,7 +760,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'กำลังกวาดพื้น', phonetic: 'gam-lang gwaat' },
       act_clap: { text: 'กำลังปรบมือ', phonetic: 'gam-lang prop-meu' }
     },
-    emotions: { emo_happy: 'ดีใจ / มีความสุข', emo_sad: 'เศร้า', emo_angry: 'โกรธ', emo_fear: 'กลัว', emo_surprised: 'ตกใจ / ประหลาดใจ', emo_calm: 'เฉยๆ / ปกติ' }
+    emotions: { emo_happy: 'ดีใจ / มีความสุข', emo_sad: 'เศร้า', emo_angry: 'โกรธ', emo_fear: 'กลัว', emo_surprised: 'ตกใจ / ประหลาดใจ', emo_disgust: 'รังเกียจ / ขยะแขยง', emo_calm: 'เฉยๆ / ปกติ' }
   },
   id: {
     objects: {
@@ -799,7 +799,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Menyapu', phonetic: 'meh-NYAH-poo' },
       act_clap: { text: 'Bertepuk tangan', phonetic: 'ber-teh-POOK' }
     },
-    emotions: { emo_happy: 'Senang / Bahagia', emo_sad: 'Sedih', emo_angry: 'Marah', emo_fear: 'Takut', emo_surprised: 'Terkejut / Kaget', emo_calm: 'Biasa / Tenang' }
+    emotions: { emo_happy: 'Senang / Bahagia', emo_sad: 'Sedih', emo_angry: 'Marah', emo_fear: 'Takut', emo_surprised: 'Terkejut / Kaget', emo_disgust: 'Jijik', emo_calm: 'Biasa / Tenang' }
   },
   tl: {
     objects: {
@@ -838,7 +838,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Nagwawalis', phonetic: 'nahg-wah-wah-LEES' },
       act_clap: { text: 'Pumapalakpak', phonetic: 'poo-mah-pah-lak-PAK' }
     },
-    emotions: { emo_happy: 'Masaya', emo_sad: 'Malungkot', emo_angry: 'Galit', emo_fear: 'Takot', emo_surprised: 'Gulat', emo_calm: 'Kalmado' }
+    emotions: { emo_happy: 'Masaya', emo_sad: 'Malungkot', emo_angry: 'Galit', emo_fear: 'Takot', emo_surprised: 'Gulat', emo_disgust: 'Nandidiri', emo_calm: 'Kalmado' }
   },
   my: {
     objects: {
@@ -877,7 +877,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'တံမြက်စည်းလှည်းနေတယ်', phonetic: 'hleh-nay-deh' },
       act_clap: { text: 'လက်ခုပ်တီးနေတယ်', phonetic: 'let-khoke-tee' }
     },
-    emotions: { emo_happy: 'ပျော်ရွှင် (Pyaw)', emo_sad: 'ဝမ်းနည်း (Wun-neh)', emo_angry: 'စိတ်ဆိုး (Sayt-so)', emo_fear: 'ကြောက် (Kyauk)', emo_surprised: 'အံ့ဩ (An-aw)', emo_calm: 'အေးဆေး (Aye-say)' }
+    emotions: { emo_happy: 'ပျော်ရွှင် (Pyaw)', emo_sad: 'ဝမ်းနည်း (Wun-neh)', emo_angry: 'စိတ်ဆိုး (Sayt-so)', emo_fear: 'ကြောက် (Kyauk)', emo_surprised: 'အံ့ဩ (An-aw)', emo_disgust: 'ရွံရှာ (Yun-shaa)', emo_calm: 'အေးဆေး (Aye-say)' }
   },
   fa: {
     objects: {
@@ -916,7 +916,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'جارو می‌زند', phonetic: 'jaa-ROO mee-za-nad' },
       act_clap: { text: 'دست می‌زند', phonetic: 'dast mee-za-nad' }
     },
-    emotions: { emo_happy: 'خوشحال (Khoshhaal)', emo_sad: 'ناراحت / غمگین', emo_angry: 'عصبانی (Asabaani)', emo_fear: 'ترسیده (Tarsideh)', emo_surprised: 'متعجب (Mota-ajjeb)', emo_calm: 'آرام (Aaraam)' }
+    emotions: { emo_happy: 'خوشحال (Khoshhaal)', emo_sad: 'ناراحت / غمگین', emo_angry: 'عصبانی (Asabaani)', emo_fear: 'ترسیده (Tarsideh)', emo_surprised: 'متعجب (Mota-ajjeb)', emo_disgust: 'منزجر / حال‌به‌هم‌خورده', emo_calm: 'آرام (Aaraam)' }
   },
   he: {
     objects: {
@@ -955,7 +955,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'מטאטא', phonetic: 'me-ta-TE' },
       act_clap: { text: 'מוחא כפיים', phonetic: 'mo-khe ka-PA-yim' }
     },
-    emotions: { emo_happy: 'שמח (Sameakh)', emo_sad: 'עצוב (Atsuv)', emo_angry: 'כועס (Ko-es)', emo_fear: 'מפחד (Mefakhed)', emo_surprised: 'מופתע (Mufta)', emo_calm: 'רגוע (Ragua)' }
+    emotions: { emo_happy: 'שמח (Sameakh)', emo_sad: 'עצוב (Atsuv)', emo_angry: 'כועס (Ko-es)', emo_fear: 'מפחד (Mefakhed)', emo_surprised: 'מופתע (Mufta)', emo_disgust: 'נגעל (Nig-al)', emo_calm: 'רגוע (Ragua)' }
   },
   am: {
     objects: {
@@ -994,7 +994,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'ይጠርጋል', phonetic: 'yi-te-ri-GAAL' },
       act_clap: { text: 'ያጨበጭባል', phonetic: 'yaa-che-be-chi-BAAL' }
     },
-    emotions: { emo_happy: 'ደስተኛ (Destenya)', emo_sad: 'አዝኗል (Aznwal)', emo_angry: 'ተናዷል (Tenadwal)', emo_fear: 'ፈርቷል (Fertwal)', emo_surprised: 'ተገርሟል (Tegermwal)', emo_calm: 'ረጋ ያለ (Rega)' }
+    emotions: { emo_happy: 'ደስተኛ (Destenya)', emo_sad: 'አዝኗል (Aznwal)', emo_angry: 'ተናዷል (Tenadwal)', emo_fear: 'ፈርቷል (Fertwal)', emo_surprised: 'ተገርሟል (Tegermwal)', emo_disgust: 'መጸየፍ (Metseyef)', emo_calm: 'ረጋ ያለ (Rega)' }
   },
   ha: {
     objects: {
@@ -1033,7 +1033,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Yana shara', phonetic: 'yah-nah SHAH-rah' },
       act_clap: { text: 'Yana tafi', phonetic: 'yah-nah TAH-fee' }
     },
-    emotions: { emo_happy: 'Farin ciki', emo_sad: 'Bakin ciki', emo_angry: 'Fushi', emo_fear: 'Tsoro', emo_surprised: 'Mamaki', emo_calm: 'Natsuwa' }
+    emotions: { emo_happy: 'Farin ciki', emo_sad: 'Bakin ciki', emo_angry: 'Fushi', emo_fear: 'Tsoro', emo_surprised: 'Mamaki', emo_disgust: 'Kyama', emo_calm: 'Natsuwa' }
   },
   zu: {
     objects: {
@@ -1072,7 +1072,7 @@ export const STANDARD_LEXICONS = {
       act_sweep: { text: 'Uyashanela', phonetic: 'oo-yah-shah-NEH-lah' },
       act_clap: { text: 'Ushaya izandla', phonetic: 'oo-SHAH-yah' }
     },
-    emotions: { emo_happy: 'Ujabule', emo_sad: 'Udabukile', emo_angry: 'Uthukuthele', emo_fear: 'Uyesaba', emo_surprised: 'Umangele', emo_calm: 'Uzolile' }
+    emotions: { emo_happy: 'Ujabule', emo_sad: 'Udabukile', emo_angry: 'Uthukuthele', emo_fear: 'Uyesaba', emo_surprised: 'Umangele', emo_disgust: 'Unyanya', emo_calm: 'Uzolile' }
   }
 };
 
@@ -1081,18 +1081,18 @@ export const STANDARD_LEXICONS = {
  * so all 52 languages have 100% coverage across Objects, Actions, AND Emotions.
  */
 export const SUPPLEMENTAL_EMOTIONS = {
-  new: { emo_happy: 'लय्ताः (Laytaa)', emo_sad: 'नुगः मछिं (Nugah machhin)', emo_angry: 'तं चाःगु (Tam chaagu)', emo_fear: 'ग्याःगु (Gyaagu)', emo_surprised: 'अजू चाःगु (Ajuu chaagu)', emo_calm: 'शान्त (Shaanta)' },
-  gvr: { emo_happy: 'सैं तोबा (Sain tobaa)', emo_sad: 'सैं नबा (Sain nabaa)', emo_angry: 'रिस खबा (Ris khabaa)', emo_fear: 'ङ्ह्याबा (Nghyaabaa)', emo_surprised: 'अचम्म (Achamma)', emo_calm: 'शान्त (Shaanta)' },
-  xsr: { emo_happy: 'गावा (Gaawaa)', emo_sad: 'सेम दुक्पा (Sem dukpaa)', emo_angry: 'शेदाङ (Shedaang)', emo_fear: 'जिवा (Jiwaa)', emo_surprised: 'हा लावा (Haa laawaa)', emo_calm: 'शिदे (Shide)' },
-  lif: { emo_happy: 'निङ्वा तामा (Ningwaa taamaa)', emo_sad: 'निङ्वा मामा', emo_angry: 'सिसिङ्मा', emo_fear: 'किमा (Kimaa)', emo_surprised: 'अचम्म', emo_calm: 'शान्त' },
-  bap: { emo_happy: 'खोन्मा / खुसी', emo_sad: 'दुःख', emo_angry: 'रिस', emo_fear: 'किमा / डर', emo_surprised: 'अचम्म', emo_calm: 'शान्त' },
-  mr:  { emo_happy: 'आनंदी (Aanandi)', emo_sad: 'दुःखी (Dukhi)', emo_angry: 'रागावलेला (Raagavlelaa)', emo_fear: 'घाबरलेला (Ghaabarlelaa)', emo_surprised: 'आश्चर्यचकित', emo_calm: 'शांत (Shaant)' },
-  gu:  { emo_happy: 'ખુશ (Khush)', emo_sad: 'ઉદાસ (Udaas)', emo_angry: 'ગુસ્સે (Gusse)', emo_fear: 'ડરેલું (Darelu)', emo_surprised: 'આશ્ચર્યચકિત', emo_calm: 'શાંત (Shaant)' },
-  te:  { emo_happy: 'సంతోషం (Santhosham)', emo_sad: 'బాధ (Baadha)', emo_angry: 'కోపం (Kopam)', emo_fear: 'భయం (Bhayam)', emo_surprised: 'ఆశ్చర్యం (Aascharyam)', emo_calm: 'శాంతం (Shaantham)' },
-  kn:  { emo_happy: 'ಸಂತೋಷ (Santhosha)', emo_sad: 'ದುಃಖ (Dukha)', emo_angry: 'ಕೋಪ (Kopa)', emo_fear: 'ಭಯ (Bhaya)', emo_surprised: 'ಆಶ್ಚರ್ಯ (Aascharya)', emo_calm: 'ಶಾಂತ (Shaanta)' },
-  ml:  { emo_happy: 'സന്തോഷം (Santhosham)', emo_sad: 'സങ്കടം (Sankadam)', emo_angry: 'ദേഷ്യം (Deshyam)', emo_fear: 'ഭയം (Bhayam)', emo_surprised: 'അത്ഭുതം (Athbhutham)', emo_calm: 'ശാന്തം (Shaantham)' },
-  ps:  { emo_happy: 'خوشحاله (Khoshhaala)', emo_sad: 'خپه (Khapa)', emo_angry: 'غوسه (Ghusa)', emo_fear: 'وېرېدلی (Weredalay)', emo_surprised: 'حیران (Hairaan)', emo_calm: 'آرام (Aaraam)' },
-  sd:  { emo_happy: 'خوش (Khush)', emo_sad: 'اداس (Udaas)', emo_angry: 'ڪاوڙيل (Kaavriyal)', emo_fear: 'ڊنل (Danal)', emo_surprised: 'حيران (Hairaan)', emo_calm: 'پُرسڪون (Pursukoon)' },
-  yo:  { emo_happy: 'Ayọ̀ / Inú dídùn', emo_sad: 'Ìbànújẹ́', emo_angry: 'Ìbínú', emo_fear: 'Ìbẹ̀rù', emo_surprised: 'Ìyàlẹ́nu', emo_calm: 'Ìfọ̀kànbalẹ̀' },
-  pt:  { emo_happy: 'Feliz / Alegre', emo_sad: 'Triste', emo_angry: 'Bravo / Zangado', emo_fear: 'Com medo', emo_surprised: 'Surpreso', emo_calm: 'Calmo / Neutro' }
+  new: { emo_happy: 'लय्ताः (Laytaa)', emo_sad: 'नुगः मछिं (Nugah machhin)', emo_angry: 'तं चाःगु (Tam chaagu)', emo_fear: 'ग्याःगु (Gyaagu)', emo_surprised: 'अजू चाःगु (Ajuu chaagu)', emo_disgust: 'घिन चाःगु (Ghin chaagu)', emo_calm: 'शान्त (Shaanta)' },
+  gvr: { emo_happy: 'सैं तोबा (Sain tobaa)', emo_sad: 'सैं नबा (Sain nabaa)', emo_angry: 'रिस खबा (Ris khabaa)', emo_fear: 'ङ्ह्याबा (Nghyaabaa)', emo_surprised: 'अचम्म (Achamma)', emo_disgust: 'घिन खबा (Ghin khabaa)', emo_calm: 'शान्त (Shaanta)' },
+  xsr: { emo_happy: 'गावा (Gaawaa)', emo_sad: 'सेम दुक्पा (Sem dukpaa)', emo_angry: 'शेदाङ (Shedaang)', emo_fear: 'जिवा (Jiwaa)', emo_surprised: 'हा लावा (Haa laawaa)', emo_disgust: 'झेन मेरपा / घिन', emo_calm: 'शिदे (Shide)' },
+  lif: { emo_happy: 'निङ्वा तामा (Ningwaa taamaa)', emo_sad: 'निङ्वा मामा', emo_angry: 'सिसिङ्मा', emo_fear: 'किमा (Kimaa)', emo_surprised: 'अचम्म', emo_disgust: 'घिन / मिक्चाक्मा', emo_calm: 'शान्त' },
+  bap: { emo_happy: 'खोन्मा / खुसी', emo_sad: 'दुःख', emo_angry: 'रिस', emo_fear: 'किमा / डर', emo_surprised: 'अचम्म', emo_disgust: 'घिन / खिमा', emo_calm: 'शान्त' },
+  mr:  { emo_happy: 'आनंदी (Aanandi)', emo_sad: 'दुःखी (Dukhi)', emo_angry: 'रागावलेला (Raagavlelaa)', emo_fear: 'घाबरलेला (Ghaabarlelaa)', emo_surprised: 'आश्चर्यचकित', emo_disgust: 'किळस (Kilas)', emo_calm: 'शांत (Shaant)' },
+  gu:  { emo_happy: 'ખુશ (Khush)', emo_sad: 'ઉદાસ (Udaas)', emo_angry: 'ગુસ્સે (Gusse)', emo_fear: 'ડરેલું (Darelu)', emo_surprised: 'આશ્ચર્યચકિત', emo_disgust: 'ઘૃણા / ચીતરી (Ghrinaa)', emo_calm: 'શાંત (Shaant)' },
+  te:  { emo_happy: 'సంతోషం (Santhosham)', emo_sad: 'బాధ (Baadha)', emo_angry: 'కోపం (Kopam)', emo_fear: 'భయం (Bhayam)', emo_surprised: 'ఆశ్చర్యం (Aascharyam)', emo_disgust: 'అసహ్యం (Asahyam)', emo_calm: 'శాంతం (Shaantham)' },
+  kn:  { emo_happy: 'ಸಂತೋಷ (Santhosha)', emo_sad: 'ದುಃಖ (Dukha)', emo_angry: 'ಕೋಪ (Kopa)', emo_fear: 'ಭಯ (Bhaya)', emo_surprised: 'ಆಶ್ಚರ್ಯ (Aascharya)', emo_disgust: 'ಅಸಹ್ಯ (Asahya)', emo_calm: 'ಶಾಂತ (Shaanta)' },
+  ml:  { emo_happy: 'സന്തോഷം (Santhosham)', emo_sad: 'സങ്കടം (Sankadam)', emo_angry: 'ദേഷ്യം (Deshyam)', emo_fear: 'ഭയം (Bhayam)', emo_surprised: 'അത്ഭുതം (Athbhutham)', emo_disgust: 'അറപ്പ് (Arappu)', emo_calm: 'ശാന്തം (Shaantham)' },
+  ps:  { emo_happy: 'خوشحاله (Khoshhaala)', emo_sad: 'خپه (Khapa)', emo_angry: 'غوسه (Ghusa)', emo_fear: 'وېرېدلی (Weredalay)', emo_surprised: 'حیران (Hairaan)', emo_disgust: 'کرکه (Karaka)', emo_calm: 'آرام (Aaraam)' },
+  sd:  { emo_happy: 'خوش (Khush)', emo_sad: 'اداس (Udaas)', emo_angry: 'ڪاوڙيل (Kaavriyal)', emo_fear: 'ڊنل (Danal)', emo_surprised: 'حيران (Hairaan)', emo_disgust: 'گھڻ / نفرت (Ghin)', emo_calm: 'پُرسڪون (Pursukoon)' },
+  yo:  { emo_happy: 'Ayọ̀ / Inú dídùn', emo_sad: 'Ìbànújẹ́', emo_angry: 'Ìbínú', emo_fear: 'Ìbẹ̀rù', emo_surprised: 'Ìyàlẹ́nu', emo_disgust: 'Ìríra', emo_calm: 'Ìfọ̀kànbalẹ̀' },
+  pt:  { emo_happy: 'Feliz / Alegre', emo_sad: 'Triste', emo_angry: 'Bravo / Zangado', emo_fear: 'Com medo', emo_surprised: 'Surpreso', emo_disgust: 'Nojo / Enojado', emo_calm: 'Calmo / Neutro' }
 };

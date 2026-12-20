@@ -158,6 +158,10 @@ export function normalizeLoadedState(defaultState, parsed) {
     ? rawSettings.stimulusArtwork
     : (defaultState.settings?.stimulusArtwork || 'standardized');
 
+  const resolvedEmotionArtwork = ['kdef_actors', 'akdef_avg', 'vector'].includes(rawSettings.emotionArtwork)
+    ? rawSettings.emotionArtwork
+    : (defaultState.settings?.emotionArtwork || 'kdef_actors');
+
   return {
     ...defaultState,
     ...restSrc,
@@ -166,6 +170,7 @@ export function normalizeLoadedState(defaultState, parsed) {
       ...(defaultState.settings || {}),
       ...rawSettings,
       stimulusArtwork: resolvedArtwork,
+      emotionArtwork: resolvedEmotionArtwork,
       mapView: resolvedMapView,
       fsSurface: resolvedFsSurface,
       fsShowLabels: typeof rawSettings.fsShowLabels === 'boolean'

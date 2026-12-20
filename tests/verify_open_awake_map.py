@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -152,11 +153,34 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/freesurfer-dk-atlas.js", "js/references.js", "js/stimuli.js",
+        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/references.js", "js/stimuli.js",
+        "scripts/prepare_local_kdef.py",
         "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md",
     ]
     missing = [p for p in required if not (ROOT / p).is_file()]
     check(not missing, f"All {len(required)} required PWA & JS files present", f"Missing files: {missing}")
+
+    gitignore_text = (ROOT / ".gitignore").read_text(encoding="utf-8") if (ROOT / ".gitignore").is_file() else ""
+    check(
+        "assets/stimuli/kdef-local/" in gitignore_text,
+        ".gitignore excludes local gitignored KDEF folder (assets/stimuli/kdef-local/)",
+        ".gitignore missing assets/stimuli/kdef-local/ exclusion",
+    )
+
+    kdef_name_re = re.compile(r"(?:^|/)(?:[AB]?[FM]\d{0,2}(?:HA|SA|AN|AF|SU|DI|NE)[A-Z]{1,2}\.(?:jpe?g|png)|kdef[^/]*\.(?:jpe?g|png|zip))$", re.I)
+    tracked_kdef = []
+    if (ROOT / ".git").exists():
+        res = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True, check=False)
+        if res.returncode == 0:
+            for rel in res.stdout.splitlines():
+                rel_norm = rel.strip().replace("\\", "/")
+                if "kdef-local" in rel_norm.lower() or kdef_name_re.search(rel_norm):
+                    tracked_kdef.append(rel_norm)
+    check(
+        not tracked_kdef,
+        "Zero KDEF/AKDEF image or archive files tracked in git (KDEF Clauses 1.3 & 1.4 compliance)",
+        f"Forbidden KDEF/AKDEF files tracked in git: {tracked_kdef}",
+    )
 
     licenses_path = ROOT / "THIRD_PARTY_LICENSES.md"
     licenses_text = licenses_path.read_text(encoding="utf-8") if licenses_path.is_file() else ""
@@ -186,7 +210,10 @@ def main() -> int:
 
     stim_root = ROOT / "assets" / "stimuli"
     all_stim_files = sorted(stim_root.rglob("*")) if stim_root.exists() else []
-    stim_files_only = [f for f in all_stim_files if f.is_file()]
+    stim_files_only = [
+        f for f in all_stim_files
+        if f.is_file() and "kdef-local" not in f.relative_to(stim_root).parts
+    ]
     bad_pngs = []
     oversized_pngs = []
     total_stim_bytes = 0
@@ -217,6 +244,11 @@ def main() -> int:
         all(tok in html for tok in ('id="chk-standardized-art"', 'id="btn-artwork-mode"', 'id="cue-source"')),
         "Standardized artwork controls & examiner provenance badge present in index.html",
         "Missing standardized artwork UI controls in index.html",
+    )
+    check(
+        all(tok in html for tok in ('id="select-emotion-art"', 'id="input-kdef-zip"', 'id="input-kdef-folder"', 'id="btn-kdef-clear"', 'id="btn-next-actor"')),
+        "BYO KDEF/AKDEF local importer controls & actor cycling button present in index.html",
+        "Missing BYO KDEF/AKDEF UI controls in index.html",
     )
     check(
         all(tok in html for tok in ('data-map-view="freesurfer"', 'data-map-view="both"', 'data-fs-surface="both"', 'data-map-mode="inspect"', 'id="roi-inspector-bar"')),
@@ -271,16 +303,19 @@ def main() -> int:
     missing_ref_files = [p for p in referenced_stim if not (ROOT / p.lstrip("./")).is_file()]
     uncached_stim = [p for p in referenced_stim if p not in sw_assets]
     check(
-        "open-awake-map-v2.3.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and not missing_ref_files and not uncached_stim,
-        f"sw.js v2.3.0 precaches FreeSurfer atlas & all {len(referenced_stim)} referenced standardized stimulus PNGs",
-        f"SW precache mismatch: v2.3.0={'open-awake-map-v2.3.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+        "open-awake-map-v2.4.0" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        and not any("kdef-local" in a.lower() for a in sw_assets)
+        and "kdef-local" in sw
+        and not missing_ref_files and not uncached_stim,
+        f"sw.js v2.4.0 precaches FreeSurfer atlas, kdef-pack.js & all {len(referenced_stim)} public PNGs while excluding kdef-local",
+        f"SW precache mismatch: v2.4.0={'open-awake-map-v2.4.0' in sw}, atlas={'./js/freesurfer-dk-atlas.js' in sw_assets}, kdef_js={'./js/kdef-pack.js' in sw_assets}, missing_files={missing_ref_files}, uncached={uncached_stim}",
     )
 
     refs_js = (ROOT / "js" / "references.js").read_text(encoding="utf-8")
     check(
-        all(tok in refs_js for tok in ("28413936", "35864115", "16530430", "10.1177/2515245920928009")),
-        "js/references.js includes verified MultiPic (2018/2022), Desikan-Killiany (2006) & ggseg (2020) citations",
-        "Missing verified MultiPic/Desikan-Killiany/ggseg references in js/references.js",
+        all(tok in refs_js for tok in ("28413936", "35864115", "16530430", "10.1177/2515245920928009", "91-630-7164-9", "10.1080/02699930701626582")),
+        "js/references.js includes verified MultiPic, Desikan-Killiany, ggseg, KDEF/AKDEF (1998) & Goeleven (2008) citations",
+        "Missing verified MultiPic/Desikan-Killiany/ggseg/KDEF/Goeleven references in js/references.js",
     )
 
     js_files = sorted((ROOT / "js").glob("*.js"))

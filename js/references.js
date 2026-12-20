@@ -146,6 +146,25 @@ export const VERIFIED_REFERENCES = [
     relevance: 'Open-source MIT-licensed 2D fsaverage cortical parcellation polygon geometry (ggseg / python-ggseg) rendered offline in OpenAwakeMap.'
   },
   {
+    id: 'kdef1998',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Lundqvist D, Flykt A, Öhman A. The Karolinska Directed Emotional Faces (KDEF). CD ROM from Department of Clinical Neuroscience, Psychology section, Karolinska Institutet. 1998; ISBN 91-630-7164-9.',
+    relevance: 'Standardized 7-emotion facial expression stimulus set supported via OpenAwakeMap local Bring-Your-Own (BYO) browser IndexedDB importer for non-commercial research licensees (zero public image redistribution).'
+  },
+  {
+    id: 'akdef1998',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Lundqvist D, Litton JE. The Averaged Karolinska Directed Emotional Faces (AKDEF). CD ROM from Department of Clinical Neuroscience, Psychology section, Karolinska Institutet. 1998; ISBN 91-630-7164-9.',
+    relevance: 'Averaged female and male facial emotion expressions supported as an optional local BYO preset alongside multi-actor KDEF faces.'
+  },
+  {
+    id: 'goeleven2008',
+    category: 'Standardized Stimulus Batteries & Cortical Parcellation Atlases',
+    citation: 'Goeleven E, De Raedt R, Leyman L, Verschuere B. The Karolinska Directed Emotional Faces: A validation study. Cognition and Emotion. 2008;22(6):1094-1118.',
+    doi: '10.1080/02699930701626582',
+    relevance: 'Psychometric hit-rate, intensity, and arousal validation of straight-gaze KDEF Session A faces guiding OpenAwakeMap curated multi-actor rotation.'
+  },
+  {
     id: 'pascual2023',
     category: 'Multilingual & South Asian Awake Mapping',
     citation: 'Pascual G, et al. Cortical mapping in multilinguals undergoing awake brain surgery for brain tumors: Illustrative cases and systematic review. Neuropsychologia. 2023;179:108450.',
