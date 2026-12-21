@@ -153,9 +153,10 @@ def main() -> int:
         "index.html", "patient.html", "styles.css", "manifest.webmanifest", "sw.js",
         "assets/icon.svg", "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
         "js/app.js", "js/audio.js", "js/brain-map.js", "js/dulip-cognitive.js",
-        "js/export.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/languages-standard.js",
+        "js/export.js", "js/feedback.js", "js/freesurfer-dk-atlas.js", "js/kdef-pack.js", "js/languages-standard.js",
         "js/patient.js", "js/references.js", "js/stimuli.js", "js/voice-mapper.js",
-        "scripts/prepare_local_kdef.py",
+        "scripts/prepare_local_kdef.py", "scripts/create_feedback_google_form.gs",
+        "docs/feedback-questionnaire.md",
         "LICENSE", "THIRD_PARTY_LICENSES.md", "README.md", "SECURITY.md", "CONTRIBUTING.md",
     ]
     missing = [p for p in required if not (ROOT / p).is_file()]
@@ -186,7 +187,7 @@ def main() -> int:
     licenses_path = ROOT / "THIRD_PARTY_LICENSES.md"
     licenses_text = licenses_path.read_text(encoding="utf-8") if licenses_path.is_file() else ""
     check(
-        all(tok in licenses_text for tok in ("BSD 3-Clause", "CC BY 4.0", "MIT", "js/kdef-pack.js", "js/voice-mapper.js", "js/patient.js", "scripts/prepare_local_kdef.py")),
+        all(tok in licenses_text for tok in ("BSD 3-Clause", "CC BY 4.0", "MIT", "js/feedback.js", "js/kdef-pack.js", "js/voice-mapper.js", "js/patient.js", "scripts/prepare_local_kdef.py", "scripts/create_feedback_google_form.gs")),
         "THIRD_PARTY_LICENSES.md documents BSD 3-Clause, CC BY 4.0, MIT notices & all MIT source files",
         "THIRD_PARTY_LICENSES.md missing license notices or new MIT source modules",
     )
@@ -251,6 +252,11 @@ def main() -> int:
     )
     check("apple-touch-icon.png" in html, "iOS apple-touch-icon linked in index.html", "Missing apple-touch-icon in index.html")
     check("prazg.github.io/#neuro-suite" in html, "Observatory hub cross-link present in index.html", "Missing Observatory cross-link")
+    check(
+        'id="btn-feedback-topbar"' in html and 'id="feedback-section"' in html,
+        "Subtle topbar Feedback link and Tab 5 Clinical Feedback section present in index.html",
+        "Missing #btn-feedback-topbar or #feedback-section in index.html",
+    )
     check('id="input-trial-note"' in html and 'aria-label="Optional stimulation trial note"' in html, "Trial note input has accessible aria-label", "Missing aria-label on #input-trial-note")
     check(
         all(tok in html for tok in ('id="chk-standardized-art"', 'id="btn-artwork-mode"', 'id="cue-source"')),
@@ -326,14 +332,14 @@ def main() -> int:
     uncached_stim = [p for p in referenced_stim if p not in sw_assets]
     nav_guard_ok = "event.request.mode === 'navigate'" in sw
     check(
-        "open-awake-map-v2.6.1" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
-        and "./js/voice-mapper.js" in sw_assets and "./js/patient.js" in sw_assets and "./assets/icon-512.png" in sw_assets
+        "open-awake-map-v2.6.2" in sw and "./js/freesurfer-dk-atlas.js" in sw_assets and "./js/kdef-pack.js" in sw_assets
+        and "./js/voice-mapper.js" in sw_assets and "./js/patient.js" in sw_assets and "./js/feedback.js" in sw_assets and "./assets/icon-512.png" in sw_assets
         and nav_guard_ok
         and not any("kdef-local" in a.lower() for a in sw_assets)
         and "kdef-local" in sw
         and not missing_ref_files and not uncached_stim,
-        f"sw.js v2.6.1 precaches all PWA modules, icon-512 & {len(referenced_stim)} public PNGs with navigate-only fallback and kdef-local exclusion",
-        f"SW precache mismatch: v2.6.1={'open-awake-map-v2.6.1' in sw}, patient_js={'./js/patient.js' in sw_assets}, icon512={'./assets/icon-512.png' in sw_assets}, nav_guard={nav_guard_ok}, missing_files={missing_ref_files}, uncached={uncached_stim}",
+        f"sw.js v2.6.2 precaches all PWA modules (incl. feedback.js), icon-512 & {len(referenced_stim)} public PNGs with navigate-only fallback and kdef-local exclusion",
+        f"SW precache mismatch: v2.6.2={'open-awake-map-v2.6.2' in sw}, feedback_js={'./js/feedback.js' in sw_assets}, patient_js={'./js/patient.js' in sw_assets}, icon512={'./assets/icon-512.png' in sw_assets}, nav_guard={nav_guard_ok}, missing_files={missing_ref_files}, uncached={uncached_stim}",
     )
 
     sec_text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")

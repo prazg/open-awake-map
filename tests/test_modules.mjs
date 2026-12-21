@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import zlib from 'node:zlib';
 import {
   LANGUAGES,
@@ -49,6 +51,16 @@ import {
   buildBiopsiesCsvContent,
   renderPrintableReportHtml
 } from '../js/export.js';
+import {
+  FEEDBACK_FORM_URL,
+  FEEDBACK_LIKERT_SCALE,
+  FEEDBACK_ROLES,
+  FEEDBACK_CORE_LIKERT,
+  FEEDBACK_OPEN_QUESTIONS,
+  getFeedbackLinkState,
+  renderFeedbackSectionHtml,
+  buildOfflineFeedbackTemplate
+} from '../js/feedback.js';
 
 test('matched objects and actions carry verified standardAsset metadata', () => {
   const mmIds = ['bicycle', 'bucket', 'cup', 'fish', 'hat', 'key', 'knife', 'sun', 'tree', 'umbrella'];
@@ -949,4 +961,178 @@ test('Audit C2.4/M7/M8: zero FreeSurfer alias collisions, CTM clientToSvgCoords,
   assert.equal(dialectPayload.secondaryLanguage?.code, 'en');
   assert.deepEqual(dialectPayload.secondaryOverrides, { bucket: { text: 'Pail', phonetic: 'Pail' } });
   assert.deepEqual(dialectPayload.additionalLanguageOverrides, { hi: { tree: { text: 'वृक्ष', phonetic: 'Vriksh' } } });
+});
+
+test('Clinical feedback questionnaire defines all 5 multidisciplinary roles, Likert items, open-text prompts, and safe Google Forms URL validation', () => {
+  assert.equal(FEEDBACK_LIKERT_SCALE.length, 5);
+  assert.equal(FEEDBACK_ROLES.length, 5);
+  const expectedRoleIds = ['neurosurgeon', 'ionm', 'slt', 'trainee', 'fellow'];
+  assert.deepEqual(FEEDBACK_ROLES.map((r) => r.id), expectedRoleIds);
+
+  for (const role of FEEDBACK_ROLES) {
+    assert.ok(role.label.length > 5, `${role.id} has readable clinical label`);
+    assert.equal(role.likertItems.length, 5, `${role.id} has 5 targeted Likert questions`);
+    for (const q of role.likertItems) {
+      assert.ok(typeof q === 'string' && q.trim().length >= 25, `valid Likert question for ${role.id}`);
+    }
+  }
+
+  assert.equal(FEEDBACK_CORE_LIKERT.length, 3);
+  assert.equal(FEEDBACK_OPEN_QUESTIONS.length, 2);
+
+  // URL sanitization: only valid https Google Forms URLs accepted; unsafe/blank URLs stay unconfigured
+  assert.equal(getFeedbackLinkState('').isConfigured, false);
+  assert.equal(getFeedbackLinkState('javascript:alert(1)').isConfigured, false);
+  assert.equal(getFeedbackLinkState('http://docs.google.com/forms/d/e/abc/viewform').isConfigured, false);
+  assert.equal(getFeedbackLinkState('https://evil.example.com/forms').isConfigured, false);
+
+  const validFull = getFeedbackLinkState('https://docs.google.com/forms/d/e/1FAIpQLScTest123/viewform');
+  assert.equal(validFull.isConfigured, true);
+  assert.equal(validFull.url, 'https://docs.google.com/forms/d/e/1FAIpQLScTest123/viewform');
+
+  const validShort = getFeedbackLinkState('https://forms.gle/AbCdEf123456');
+  assert.equal(validShort.isConfigured, true);
+  assert.equal(validShort.url, 'https://forms.gle/AbCdEf123456');
+
+  // Rendered Tab 5 card honors active role, Zero-PHI notice, and configured vs unconfigured link state
+  const unconfHtml = renderFeedbackSectionHtml({ formUrl: '', activeRoleId: 'ionm' });
+  assert.ok(unconfHtml.includes('Intraoperative Neurophysiologists'));
+  assert.ok(unconfHtml.includes('Zero-PHI'));
+  assert.ok(unconfHtml.includes('btn-copy-feedback-template'));
+  assert.ok(!unconfHtml.includes('javascript:'));
+
+  const confHtml = renderFeedbackSectionHtml({
+    formUrl: 'https://docs.google.com/forms/d/e/1FAIpQLScTest123/viewform',
+    activeRoleId: 'fellow'
+  });
+  assert.ok(confHtml.includes('href="https://docs.google.com/forms/d/e/1FAIpQLScTest123/viewform"'));
+  assert.ok(confHtml.includes('target="_blank"') && confHtml.includes('rel="noopener noreferrer"'));
+  assert.ok(confHtml.includes('Post-CCT'));
+
+  // Offline plain-text template contains selected role's 5 Likert items + 3 core items + 2 open prompts
+  const tpl = buildOfflineFeedbackTemplate('slt');
+  assert.ok(tpl.includes('Speech & Language Therapist'));
+  assert.ok(tpl.includes('Zero-PHI'));
+  assert.ok(tpl.includes('1 = Strongly Disagree'));
+  assert.ok(tpl.includes('Open Feedback'));
+  assert.equal(typeof FEEDBACK_FORM_URL, 'string');
+});
+
+test('Google Apps Script create_feedback_google_form.gs builds 7 role-branched sections, links Google Sheets, and matches js/feedback.js items verbatim', () => {
+  const gsCode = fs.readFileSync(new URL('../scripts/create_feedback_google_form.gs', import.meta.url), 'utf8');
+  const pageBreaks = [];
+  const grids = [];
+  const paragraphs = [];
+  let roleChoicesCaptured = null;
+  let destinationBound = null;
+  const logs = [];
+
+  const mockForm = {
+    setDescription() { return this; },
+    setCollectEmail() { return this; },
+    setLimitOneResponsePerUser() { return this; },
+    setAllowResponseEdits() { return this; },
+    setProgressBar() { return this; },
+    setConfirmationMessage() { return this; },
+    addMultipleChoiceItem() {
+      const item = {
+        setTitle() { return item; },
+        setHelpText() { return item; },
+        setRequired() { return item; },
+        setChoiceValues() { return item; },
+        createChoice(label, target) { return { label, target }; },
+        setChoices(choices) { roleChoicesCaptured = choices; return item; }
+      };
+      return item;
+    },
+    addPageBreakItem() {
+      const pb = {
+        title: '',
+        goToPage: null,
+        setTitle(t) { pb.title = t; return pb; },
+        setHelpText() { return pb; },
+        setGoToPage(target) { pb.goToPage = target; return pb; }
+      };
+      pageBreaks.push(pb);
+      return pb;
+    },
+    addGridItem() {
+      const g = {
+        title: '',
+        rows: [],
+        columns: [],
+        required: false,
+        setTitle(t) { g.title = t; return g; },
+        setRows(r) { g.rows = r; return g; },
+        setColumns(c) { g.columns = c; return g; },
+        setRequired(req) { g.required = req; return g; }
+      };
+      grids.push(g);
+      return g;
+    },
+    addParagraphTextItem() {
+      const p = {
+        title: '',
+        required: false,
+        setTitle(t) { p.title = t; return p; },
+        setHelpText() { return p; },
+        setRequired(req) { p.required = req; return p; }
+      };
+      paragraphs.push(p);
+      return p;
+    },
+    setDestination(type, id) { destinationBound = { type, id }; },
+    getPublishedUrl() { return 'https://docs.google.com/forms/d/e/MOCK_LIVE/viewform'; },
+    getEditUrl() { return 'https://docs.google.com/forms/d/MOCK_EDIT/edit'; }
+  };
+
+  const sandbox = {
+    FormApp: {
+      DestinationType: { SPREADSHEET: 'SPREADSHEET' },
+      create() { return mockForm; }
+    },
+    SpreadsheetApp: {
+      create(name) {
+        return {
+          name,
+          getId() { return 'SHEET_ID_123'; },
+          getUrl() { return 'https://docs.google.com/spreadsheets/d/SHEET_ID_123/edit'; }
+        };
+      }
+    },
+    Logger: { log(msg) { logs.push(String(msg)); } }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(gsCode, sandbox);
+  const res = sandbox.createOpenAwakeMapFeedbackForm();
+
+  assert.equal(res.publishedResponderUrl, 'https://docs.google.com/forms/d/e/MOCK_LIVE/viewform');
+  assert.deepEqual(destinationBound, { type: 'SPREADSHEET', id: 'SHEET_ID_123' });
+
+  // 6 PageBreakItems = Sections 2..7 (Section 1 is the implicit entry page)
+  assert.equal(pageBreaks.length, 6);
+  const sharedSection = pageBreaks[5];
+  assert.match(sharedSection.title, /Section 7/);
+
+  // Role choices route 1-to-1 to Sections 2..6
+  assert.equal(roleChoicesCaptured.length, 5);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(roleChoicesCaptured[i].target, pageBreaks[i]);
+  }
+  // End of Sections 2, 3, 4, 5 (pageBreaks[1..4]) must jump directly to Section 7
+  assert.equal(pageBreaks[0].goToPage, null, 'pageBreaks[0] precedes Section 2 (Section 1 routes via roleItem)');
+  for (let i = 1; i < 5; i++) {
+    assert.equal(pageBreaks[i].goToPage, sharedSection, `Section ${i + 1} end jumps directly to Section 7`);
+  }
+
+  // Exact verbatim parity with js/feedback.js
+  assert.equal(grids.length, 6, '5 role grids + 1 shared core grid');
+  for (let i = 0; i < 5; i++) {
+    assert.deepEqual(Array.from(grids[i].rows), FEEDBACK_ROLES[i].likertItems, `Role ${FEEDBACK_ROLES[i].id} Likert parity`);
+    assert.equal(grids[i].columns.length, 6, '5 Likert points + N/A');
+  }
+  assert.deepEqual(Array.from(grids[5].rows), FEEDBACK_CORE_LIKERT, 'Shared core Likert parity');
+  assert.equal(paragraphs.length, 2, '2 open-text paragraph questions');
+  assert.ok(logs.some((l) => l.includes('MOCK_LIVE')));
 });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'open-awake-map-v2.6.1';
+const CACHE_NAME = 'open-awake-map-v2.6.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -43,7 +43,8 @@ const CORE_ASSETS = [
   './js/kdef-pack.js',
   './js/voice-mapper.js',
   './js/brain-map.js',
-  './js/export.js'
+  './js/export.js',
+  './js/feedback.js'
 ];
 
 // Do NOT call self.skipWaiting() eagerly during install so an OR tablet never reloads mid-craniotomy.

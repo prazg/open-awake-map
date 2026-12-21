@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=2.6.1" />
+  <link rel="stylesheet" href="./styles.css?v=2.6.2" />
 </head>
 <body>
   <header class="topbar no-print">
@@ -32,6 +32,7 @@
 
     <div class="topbar-actions">
       <a href="https://prazg.github.io/#neuro-suite" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline" title="Return to Central Open-Science &amp; Clinical AI Observatory">Observatory ↗</a>
+      <a id="btn-feedback-topbar" href="#feedback-section" class="btn btn-sm btn-outline" title="Multidisciplinary clinical evaluation &amp; feedback questionnaire (Zero-PHI)">Feedback ↗</a>
       <span id="offline-pill" class="status-pill" title="Runs 100% locally in browser with zero cloud uploads">● Local / Zero-PHI</span>
       <button id="btn-sw-update" class="btn btn-sm btn-outline hidden" title="A newer offline version is ready; click when safe between cases to reload">↻ Update Ready</button>
       <button id="btn-install-pwa" class="btn btn-sm btn-outline hidden">Install PWA</button>
@@ -636,12 +637,14 @@
           </div>
           <div id="references-list" class="references-list"></div>
         </div>
+
+        <div id="feedback-section" class="card feedback-card"></div>
       </div>
     </section>
   </main>
 
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=2.6.1"></script>
+  <script type="module" src="./js/app.js?v=2.6.2"></script>
 </body>
 </html>

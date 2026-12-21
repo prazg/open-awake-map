@@ -65,6 +65,12 @@ import {
   exportCorticalMapSvg,
   renderPrintableReportHtml
 } from './export.js';
+import {
+  FEEDBACK_FORM_URL,
+  getFeedbackLinkState,
+  renderFeedbackSectionHtml,
+  buildOfflineFeedbackTemplate
+} from './feedback.js';
 
 const STORAGE_KEY = 'open_awake_map_state_v2';
 const SYNC_KEY = 'open_awake_map_live_sync';
@@ -158,6 +164,7 @@ const runtime = {
   inspectedParcelId: null,
   pendingVoiceCmd: null,
   voiceUndoStack: [],
+  feedbackRoleId: 'neurosurgeon',
   deferredInstallPrompt: null
 };
 
@@ -1765,6 +1772,71 @@ function renderReferencesTab() {
           </div>
         </div>`).join('')}
     </div>`).join('');
+
+  renderFeedbackSection();
+}
+
+function renderFeedbackSection() {
+  const container = document.getElementById('feedback-section');
+  if (!container) return;
+  container.innerHTML = renderFeedbackSectionHtml({
+    formUrl: FEEDBACK_FORM_URL,
+    activeRoleId: runtime.feedbackRoleId
+  });
+
+  container.querySelectorAll('[data-feedback-role]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      runtime.feedbackRoleId = btn.dataset.feedbackRole || 'neurosurgeon';
+      renderFeedbackSection();
+    });
+  });
+
+  const copyBtn = container.querySelector('#btn-copy-feedback-template');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      const text = buildOfflineFeedbackTemplate(runtime.feedbackRoleId);
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          showToast('Copied role-tailored questionnaire template to clipboard (Zero-PHI).');
+          return;
+        }
+      } catch {
+        // Fallback below
+      }
+      showToast('Clipboard unavailable in this context; review questions directly above.');
+    });
+  }
+}
+
+function initFeedbackTopbar() {
+  const linkEl = document.getElementById('btn-feedback-topbar');
+  if (!linkEl) return;
+  const link = getFeedbackLinkState(FEEDBACK_FORM_URL);
+  if (link.isConfigured) {
+    linkEl.href = link.url;
+    linkEl.target = '_blank';
+    linkEl.rel = 'noopener noreferrer';
+    linkEl.title = 'Open multidisciplinary clinical feedback questionnaire in Google Forms (Zero-PHI)';
+  } else {
+    linkEl.href = '#feedback-section';
+    linkEl.removeAttribute('target');
+    linkEl.removeAttribute('rel');
+    linkEl.title = 'View Clinical Evaluation & Feedback questionnaire section (Tab 5)';
+  }
+
+  linkEl.addEventListener('click', (e) => {
+    const current = getFeedbackLinkState(FEEDBACK_FORM_URL);
+    if (!current.isConfigured || !navigator.onLine) {
+      e.preventDefault();
+      switchTab('refs');
+      const sec = document.getElementById('feedback-section');
+      sec?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (current.isConfigured && !navigator.onLine) {
+        showToast('Offline OR mode: connect online to submit Google Forms, or copy the role questions below.');
+      }
+    }
+  });
 }
 
 /* ==================== WIRING EVENTS & KEYBOARD SHORTCUTS ==================== */
@@ -2555,6 +2627,7 @@ renderRecentTrials();
 renderCorticalMap();
 renderBiopsyList();
 renderReferencesTab();
+initFeedbackTopbar();
 document.getElementById('bio-vial-id').value = nextVialId();
 bindGlobalEvents();
 initVoiceDock();
