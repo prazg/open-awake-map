@@ -1015,7 +1015,8 @@ test('Clinical feedback questionnaire defines all 5 multidisciplinary roles, Lik
   assert.ok(tpl.includes('Zero-PHI'));
   assert.ok(tpl.includes('1 = Strongly Disagree'));
   assert.ok(tpl.includes('Open Feedback'));
-  assert.equal(typeof FEEDBACK_FORM_URL, 'string');
+  assert.equal(getFeedbackLinkState(FEEDBACK_FORM_URL).isConfigured, true, 'live FEEDBACK_FORM_URL configured and valid');
+  assert.match(FEEDBACK_FORM_URL, /^https:\/\/docs\.google\.com\/forms\/d\/e\/.+\/viewform$/);
 });
 
 test('Google Apps Script create_feedback_google_form.gs builds 7 role-branched sections, links Google Sheets, and matches js/feedback.js items verbatim', () => {

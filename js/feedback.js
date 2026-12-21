@@ -15,7 +15,7 @@
  * into `FEEDBACK_FORM_URL` below.
  */
 
-export const FEEDBACK_FORM_URL = '';
+export const FEEDBACK_FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSedG4C89D1ErZAcBf5tg2Ku62uW9WUo5pNRm5G1bLNEHcBmkA/viewform';
 
 export const FEEDBACK_LIKERT_SCALE = [
   { value: 1, label: 'Strongly Disagree' },
