@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: "OpenAwakeMap: Offline-First Multilingual DuLIP and Cognitive Awake Craniotomy Cortical Mapping PWA"
+message: "If you use OpenAwakeMap in your neurosurgical research, clinical education, or language mapping workflows, please cite this software."
+type: software
+authors:
+  - family-names: "Ghimire"
+    given-names: "Prajwal"
+    orcid: "https://orcid.org/0000-0003-2884-956X"
+    affiliation: "The Francis Crick Institute; King's College London (KCL-BMEIS); King's College Hospital, London; NAAMII Nepal"
+version: "2.6.3"
+date-released: "2026-12-28"
+license: MIT
+repository-code: "https://github.com/prazg/open-awake-map"
+url: "https://prazg.github.io/open-awake-map/"
+keywords:
+  - neurosurgery
+  - awake-craniotomy
+  - cortical-mapping
+  - language-mapping
+  - global-neurosurgery
+  - multilingual
+  - DuLIP
+  - open-access
+abstract: >-
+  OpenAwakeMap is an offline-first, zero-PHI progressive web application for
+  multilingual DuLIP-aligned and cognitive awake craniotomy cortical
+  stimulation mapping and spatial biopsy logging across 52 global and regional
+  languages.
